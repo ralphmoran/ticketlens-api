@@ -493,4 +493,57 @@ class ProfileSyncTest extends TestCase
                 "Credential key '{$key}' must never appear in stale_rule");
         }
     }
+
+    // --- signed tier token (backlog 76) ---
+
+    private function enableSigning(): string
+    {
+        $pair = sodium_crypto_sign_keypair();
+        \Illuminate\Support\Facades\Config::set('services.license_signing', [
+            'kid'        => 'k1',
+            'secret_key' => base64_encode(sodium_crypto_sign_secretkey($pair)),
+        ]);
+        $this->app->forgetInstance(\App\Services\LicenseTokenSigner::class);
+
+        return sodium_crypto_sign_publickey($pair);
+    }
+
+    public function test_paid_tier_gets_a_tier_token_bound_to_the_cli_token(): void   // B5
+    {
+        $pk    = $this->enableSigning();
+        $user  = User::factory()->create(['tier' => 'team', 'permissions' => 0]);
+        $token = $this->makeToken($user);
+
+        $res = $this->getJson('/v1/profiles', ['Authorization' => "Bearer $token"])->assertOk();
+
+        [$payload, $sig] = explode('.', $res->json('tierToken'));
+        $b64 = fn (string $s) => base64_decode(strtr($s, '-_', '+/'));
+        $this->assertTrue(sodium_crypto_sign_verify_detached($b64($sig), $payload, $pk));
+        $claims = json_decode($b64($payload), true);
+        $this->assertSame('tier', $claims['typ']);
+        $this->assertSame('team', $claims['tier']);
+        $this->assertSame(CliToken::hashToken($token), $claims['sub']);
+        $res->assertJsonPath('tier', 'team');
+    }
+
+    public function test_free_tier_gets_no_tier_token(): void   // B5
+    {
+        $this->enableSigning();
+        $user  = $this->makeUser();
+        $token = $this->makeToken($user);
+
+        $this->getJson('/v1/profiles', ['Authorization' => "Bearer $token"])
+            ->assertOk()->assertJsonMissingPath('tierToken');
+    }
+
+    public function test_no_tier_token_when_signing_is_not_configured(): void   // B4
+    {
+        \Illuminate\Support\Facades\Config::set('services.license_signing', ['kid' => null, 'secret_key' => null]);
+        $this->app->forgetInstance(\App\Services\LicenseTokenSigner::class);
+        $user  = User::factory()->create(['tier' => 'pro', 'permissions' => 0]);
+        $token = $this->makeToken($user);
+
+        $this->getJson('/v1/profiles', ['Authorization' => "Bearer $token"])
+            ->assertOk()->assertJsonMissingPath('tierToken');
+    }
 }

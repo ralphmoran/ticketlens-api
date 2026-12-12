@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\License;
+use App\Services\LicenseTokenSigner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class LicenseActivationController extends Controller
 {
+    public function __construct(private readonly LicenseTokenSigner $signer) {}
+
     public function activate(Request $request): JsonResponse
     {
         $key = $request->string('license_key')->value();
@@ -33,7 +36,7 @@ class LicenseActivationController extends Controller
                 'ends_at'        => $license->expires_at?->toIso8601String(),
                 'customer_email' => $license->user?->email,
             ],
-        ]);
+        ] + $this->tokenField($key, $license));
     }
 
     public function validate(Request $request): JsonResponse
@@ -54,6 +57,14 @@ class LicenseActivationController extends Controller
             'valid'       => true,
             'license_key' => ['key' => $key, 'status' => $license->status],
             'meta'        => ['ends_at' => $license->expires_at?->toIso8601String()],
-        ]);
+        ] + $this->tokenField($key, $license));
+    }
+
+    /** @return array{token?: string} Omitted entirely when signing is off, so the old shape holds. */
+    private function tokenField(string $key, License $license): array
+    {
+        $token = $this->signer->licenseToken($key, $license->tier, $license->expires_at);
+
+        return $token === null ? [] : ['token' => $token];
     }
 }

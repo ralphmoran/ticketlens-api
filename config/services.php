@@ -52,6 +52,13 @@ return [
         'signing_secret' => env('LEMON_SQUEEZY_WEBHOOK_SECRET'),
     ],
 
+    // Ed25519 key for offline-verifiable entitlement tokens. Private key: env only,
+    // base64 of a 64-byte libsodium secret key. Unset disables signing (tokens omitted).
+    'license_signing' => [
+        'kid'        => env('LICENSE_SIGNING_KID'),
+        'secret_key' => env('LICENSE_SIGNING_SECRET_KEY'),
+    ],
+
     'slack' => [
         'client_id'      => env('SLACK_CLIENT_ID'),
         'client_secret'  => env('SLACK_CLIENT_SECRET'),

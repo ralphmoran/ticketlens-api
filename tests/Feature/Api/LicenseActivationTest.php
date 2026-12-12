@@ -153,4 +153,73 @@ class LicenseActivationTest extends TestCase
             ->postJson('/v1/digest/deliver', [])
             ->assertUnauthorized();
     }
+
+    // --- signed tokens (backlog 76) ---
+
+    private function enableSigning(): string
+    {
+        $pair = sodium_crypto_sign_keypair();
+        Config::set('services.license_signing', [
+            'kid'        => 'k1',
+            'secret_key' => base64_encode(sodium_crypto_sign_secretkey($pair)),
+        ]);
+        $this->app->forgetInstance(\App\Services\LicenseTokenSigner::class);
+
+        return sodium_crypto_sign_publickey($pair);
+    }
+
+    private function claimsOf(string $token, string $publicKey): array
+    {
+        [$payload, $sig] = explode('.', $token);
+        $b64 = fn (string $s) => base64_decode(strtr($s, '-_', '+/'));
+        $this->assertTrue(sodium_crypto_sign_verify_detached($b64($sig), $payload, $publicKey));
+
+        return json_decode($b64($payload), true);
+    }
+
+    public function test_activate_and_validate_return_a_verifiable_token_bound_to_the_key(): void
+    {
+        $pk     = $this->enableSigning();
+        $result = $this->issueKey('team');
+
+        foreach (['activate', 'validate'] as $action) {
+            $token  = $this->postJson("/v1/licenses/$action", ['license_key' => $result['raw_key'], 'instance_name' => 'h'])
+                ->assertOk()->json('token');
+            $claims = $this->claimsOf($token, $pk);
+
+            $this->assertSame('license', $claims['typ']);
+            $this->assertSame('team', $claims['tier']);
+            $this->assertSame(hash('sha256', $result['raw_key']), $claims['sub']);
+        }
+    }
+
+    public function test_response_has_no_token_key_when_signing_is_not_configured(): void   // B4
+    {
+        Config::set('services.license_signing', ['kid' => null, 'secret_key' => null]);
+        $this->app->forgetInstance(\App\Services\LicenseTokenSigner::class);
+        $result = $this->issueKey('pro');
+
+        $this->postJson('/v1/licenses/validate', ['license_key' => $result['raw_key']])
+            ->assertOk()->assertJsonMissingPath('token')->assertJson(['valid' => true]);
+    }
+
+    public function test_unknown_key_gets_no_token(): void   // B2
+    {
+        $this->enableSigning();
+
+        foreach (['activate', 'validate'] as $action) {
+            $this->postJson("/v1/licenses/$action", ['license_key' => 'TL-00000000-0000-0000-0000-000000000000'])
+                ->assertNotFound()->assertJsonMissingPath('token');
+        }
+    }
+
+    public function test_cancelled_license_gets_no_token(): void   // B2
+    {
+        $this->enableSigning();
+        $result = $this->issueKey('pro');
+        $result['license']->update(['status' => 'cancelled']);
+
+        $this->postJson('/v1/licenses/validate', ['license_key' => $result['raw_key']])
+            ->assertNotFound()->assertJsonMissingPath('token');
+    }
 }

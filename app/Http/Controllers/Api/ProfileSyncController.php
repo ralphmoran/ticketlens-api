@@ -3,17 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CliToken;
 use App\Models\Group;
 use App\Models\TrackerProfile;
 use App\Models\User;
 use App\Models\WorkflowRule;
+use App\Services\LicenseTokenSigner;
 use App\Services\RecallTeamResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ProfileSyncController extends Controller
 {
-    public function __invoke(Request $request, RecallTeamResolver $teamResolver): JsonResponse
+    public function __invoke(Request $request, RecallTeamResolver $teamResolver, LicenseTokenSigner $signer): JsonResponse
     {
         $user             = $request->user();
         $teamStaleRule    = $this->resolveTeamStaleRule($user);
@@ -38,7 +40,12 @@ class ProfileSyncController extends Controller
             ->map(fn (Group $group): array => ['id' => $group->id, 'name' => $group->name, 'role' => $group->role])
             ->values();
 
-        return response()->json(['profiles' => $profiles, 'tier' => $user->tier, 'teams' => $teams]);
+        $tierToken = $signer->tierToken((string) $user->tier, CliToken::hashToken((string) $request->bearerToken()));
+
+        return response()->json(
+            ['profiles' => $profiles, 'tier' => $user->tier, 'teams' => $teams]
+            + ($tierToken === null ? [] : ['tierToken' => $tierToken])
+        );
     }
 
     private function resolveGroup(User $user): ?Group

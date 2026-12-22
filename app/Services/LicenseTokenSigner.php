@@ -21,6 +21,8 @@ final class LicenseTokenSigner
     private const LICENSE_TTL_DAYS = 30;
     private const TIER_TTL_DAYS    = 7;
     private const PAID_TIERS       = ['pro', 'team', 'enterprise'];
+    // The CLI reads `kid:public`; other characters break that pair or the token's JSON.
+    private const KID_PATTERN      = '/^[A-Za-z0-9._-]+$/D';
 
     private readonly ?string $secretKey;
 
@@ -31,7 +33,15 @@ final class LicenseTokenSigner
 
     public function enabled(): bool
     {
-        return $this->kid !== null && $this->kid !== '' && $this->secretKey !== null;
+        return preg_match(self::KID_PATTERN, (string) $this->kid) === 1 && $this->secretKey !== null;
+    }
+
+    /** The `kid:public` pair the CLI must embed, or null when signing is off. Safe to print. */
+    public function publicAnchor(): ?string
+    {
+        return $this->enabled()
+            ? $this->kid . ':' . base64_encode(sodium_crypto_sign_publickey_from_secretkey($this->secretKey))
+            : null;
     }
 
     public function licenseToken(string $rawKey, string $tier, ?Carbon $expiresAt): ?string

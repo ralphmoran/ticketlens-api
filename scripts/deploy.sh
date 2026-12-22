@@ -34,6 +34,10 @@ fi
 echo "==> Building app image (no cache to pick up PHP/composer changes)"
 docker compose -f "$COMPOSE_FILE" build --no-cache app
 
+# Runs in the new image before `up`, so a failure leaves the old containers serving.
+echo "==> Checking license signing"
+docker compose -f "$COMPOSE_FILE" run --rm --no-deps app php artisan license:check-signing
+
 echo "==> Starting / restarting services"
 # --wait returns once services are running, and healthy where a healthcheck exists.
 docker compose -f "$COMPOSE_FILE" up -d --wait --wait-timeout 180 || {

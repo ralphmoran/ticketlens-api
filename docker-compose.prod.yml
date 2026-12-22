@@ -54,6 +54,9 @@ services:
 
       <<: *slack-env
       LEMON_SQUEEZY_WEBHOOK_SECRET: ${LEMON_SQUEEZY_WEBHOOK_SECRET:?set LEMON_SQUEEZY_WEBHOOK_SECRET}
+      # Signs the tokens paid CLIs verify offline; scripts/deploy.sh refuses to deploy without them.
+      LICENSE_SIGNING_KID: ${LICENSE_SIGNING_KID:-}
+      LICENSE_SIGNING_SECRET_KEY: ${LICENSE_SIGNING_SECRET_KEY:-}
       INERTIA_SSR_ENABLED: ${INERTIA_SSR_ENABLED:-false}
       ENTERPRISE_CONTACT_EMAIL: ${ENTERPRISE_CONTACT_EMAIL:?set ENTERPRISE_CONTACT_EMAIL}
     volumes:
@@ -85,6 +88,8 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-null}
+      # reverb:restart signals through the cache app writes to.
+      CACHE_STORE: redis
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: ${REVERB_APP_ID}
       REVERB_APP_KEY: ${REVERB_APP_KEY}

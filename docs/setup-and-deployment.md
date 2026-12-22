@@ -230,6 +230,25 @@ The app image is built on `php:8.5.12-fpm-alpine`, matching `composer.json`. The
 
 The `app` container runs `landing:build` on every start, and `deploy.sh` runs it again. Set `ENTERPRISE_CONTACT_EMAIL`, `LEMON_SQUEEZY_WEBHOOK_SECRET` and the optional `SLACK_*` values in `.env`; `docker-compose.prod.yml` passes them to the `app` container.
 
+#### License signing
+
+`deploy.sh` runs `license:check-signing` in the new image before replacing containers. It stops the deploy unless `LICENSE_SIGNING_KID` and `LICENSE_SIGNING_SECRET_KEY` form a usable pair. On success it prints `kid:public_key`, the value the CLI release embeds.
+
+#### Platform owner account
+
+`deploy.sh` creates no accounts. After the first successful deploy, seed the owner once. A one-off container keeps the password out of running ones:
+
+```bash
+export OWNER_EMAIL=you@example.com OWNER_NAME="Your Name"
+read -rs OWNER_PASSWORD && export OWNER_PASSWORD
+docker compose -f docker-compose.prod.yml run --rm --no-deps \
+  -e OWNER_EMAIL -e OWNER_PASSWORD -e OWNER_NAME \
+  app php artisan db:seed --class=OwnerRecoverySeeder --force
+unset OWNER_PASSWORD
+```
+
+In production the seeder refuses the default or an empty email or password.
+
 ### Deployment checklist (bare metal alternative)
 
 ```bash
@@ -330,7 +349,8 @@ server {
 | `REVERB_APP_ID` / `REVERB_APP_KEY` / `REVERB_APP_SECRET` | yes | — | Reverb credentials. Never alias the secret as `VITE_*` |
 | `REVERB_HOST` / `REVERB_PORT` / `REVERB_SCHEME` | yes | `reverb` / `8080` / `http` | Where PHP reaches Reverb (Docker service name) |
 | `VITE_REVERB_APP_KEY` / `VITE_REVERB_HOST` / `VITE_REVERB_PORT` / `VITE_REVERB_SCHEME` | dev | — | Where the browser reaches Reverb |
-| `OWNER_EMAIL` / `OWNER_PASSWORD` / `OWNER_NAME` | prod | `owner@test.local` / `password` | Platform owner account (`OwnerRecoverySeeder`, `db:reset-to-owner`). Must be overridden in production |
+| `OWNER_EMAIL` / `OWNER_PASSWORD` / `OWNER_NAME` | prod | `owner@test.local` / `password` | Platform owner account (`OwnerRecoverySeeder`). Not passed to running containers; see "Platform owner account" |
+| `LICENSE_SIGNING_KID` / `LICENSE_SIGNING_SECRET_KEY` | prod | — | Ed25519 key for offline entitlement tokens. Unset: no tokens, and `deploy.sh` stops |
 | `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` / `SLACK_SIGNING_SECRET` / `SLACK_REDIRECT_URI` | for Slack | — | Slack integration (`config/services.php`) |
 | `ENTERPRISE_CONTACT_EMAIL` | production | `enterprise@ticketlens.test` | Landing page "Talk to us" address and recipient of `POST /contact/enterprise` (sent synchronously, so SMTP must be configured; failures log `Enterprise contact mail failed` and return 503). Limits: 5/min per IP, 3/hour per email, 200/day global. Run `php artisan landing:build` after changing. Local and staging mail is caught by Mailpit |
 | `INERTIA_SSR_ENABLED`       | no           | `true`         | Set `false` in dev unless an SSR server runs on port 13714 |

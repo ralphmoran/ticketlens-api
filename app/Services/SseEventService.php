@@ -23,6 +23,12 @@ class SseEventService
         'usage.recorded'       => UsageRecorded::class,
     ];
 
+    /** A team's roster or roles changed. */
+    public function membersChanged(int $groupId): void
+    {
+        $this->publish($groupId, 'members.changed', []);
+    }
+
     /** Returns whether the event went out; false for an unknown type or an unreachable broadcaster. */
     public function publish(int $groupId, string $type, array $payload): bool
     {

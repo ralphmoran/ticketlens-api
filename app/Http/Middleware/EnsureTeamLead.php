@@ -34,7 +34,7 @@ class EnsureTeamLead
 
         $permissions = app(\App\Services\PermissionService::class)->effective($user);
         $isManager   = ($permissions & Permission::TeamManageMembers->value) !== 0;
-        $isLead      = ($permissions & Permission::TeamViewHealth->value) !== 0;
+        $isLead      = ($permissions & Permission::teamLeadMask()) !== 0;
 
         if (! $isManager && ! $isLead) {
             if ($request->expectsJson()) {

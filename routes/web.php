@@ -10,9 +10,6 @@ Route::post('/contact/enterprise', \App\Http\Controllers\Web\EnterpriseContactCo
     ->middleware('throttle:enterprise-contact');
 Route::get('/inertia-test', fn () => inertia('Test'));
 
-// LemonSqueezy webhook (public, HMAC-verified inside controller)
-Route::post('/webhooks/lemonsqueezy', [\App\Http\Controllers\Console\LemonSqueezyWebhookController::class, 'handle']);
-
 // Public triage share page — no auth, token scoped to 24h TTL
 Route::get('/s/{token}', \App\Http\Controllers\Web\TriageSharePageController::class)
     ->name('triage.share')
@@ -74,6 +71,12 @@ Route::prefix('console')->name('console.')->group(function () {
         // checks the `impersonator_id` session key to authorise.
         Route::delete('/impersonate', [\App\Http\Controllers\Owner\ImpersonationController::class, 'destroy'])
             ->name('impersonate.stop');
+
+        // Team invitations — the invited account's side. Controller limits access to that account.
+        Route::get('/invitations/{invitation}', [\App\Http\Controllers\Console\InvitationController::class, 'show'])
+            ->name('invitations.show');
+        Route::post('/invitations/{invitation}/accept', [\App\Http\Controllers\Console\InvitationController::class, 'accept'])
+            ->name('invitations.accept')->middleware('throttle:10,1');
 
         // Public API keys (Pro/Team to create; owners bypass the tier check)
         Route::get('/api-keys', [\App\Http\Controllers\Console\ApiKeyController::class, 'index'])->name('api-keys');
@@ -181,7 +184,8 @@ Route::prefix('console')->name('console.')->group(function () {
         // Admin — manager-only routes
         Route::prefix('admin')->name('admin.')->middleware('team.manager')->group(function () {
             Route::get('/members',                  [\App\Http\Controllers\Console\Admin\MembersController::class, 'index'])->name('members.index');
-            Route::post('/members',                 [\App\Http\Controllers\Console\Admin\MembersController::class, 'store'])->name('members.store');
+            Route::delete('/members/invitations/{invitation}', [\App\Http\Controllers\Console\Admin\MembersController::class, 'cancelInvitation'])->name('members.invitations.cancel');
+            Route::post('/members',                 [\App\Http\Controllers\Console\Admin\MembersController::class, 'store'])->name('members.store')->middleware('throttle:10,1');
             Route::delete('/members/{user}',        [\App\Http\Controllers\Console\Admin\MembersController::class, 'destroy'])->name('members.destroy');
             Route::post('/members/{user}/promote',  [\App\Http\Controllers\Console\Admin\MembersController::class, 'promote'])->name('members.promote');
             Route::post('/members/{user}/role',     [\App\Http\Controllers\Console\Admin\MembersController::class, 'assignRole'])->name('members.role');

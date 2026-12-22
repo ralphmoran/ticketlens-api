@@ -59,7 +59,7 @@ class HandleInertiaRequests extends Middleware
             // Lead: has TeamViewHealth bit but is not the manager.
             // The bit is only assigned by managers to their own group members.
             $isTeamLead = !$user->is_owner && !$isTeamManager
-                && ($effectivePermissions & Permission::TeamViewHealth->value) !== 0;
+                && ($effectivePermissions & Permission::teamLeadMask()) !== 0;
 
             $activeGrants = $grants
                 ->map(fn ($g) => [

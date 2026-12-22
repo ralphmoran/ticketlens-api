@@ -17,13 +17,13 @@ class LicenseValidationService
             return (new License)->forceFill(['tier' => 'pro', 'status' => 'active', 'expires_at' => null]);
         }
 
-        // Both TL- (owner-issued) and LemonSqueezy keys are stored by hash via webhook.
+        // Licenses are stored by key hash.
         $license = License::where('lemon_key_hash', hash('sha256', $key))->first();
         if ($license && $license->isActive()) {
             return $license;
         }
 
-        // LemonSqueezy key not yet in DB (webhook hasn't fired) — HTTP fallback.
+        // LemonSqueezy key not in the DB — ask the vendor.
         // Tier is unknown in this path; minimum privilege (free) is applied.
         if (!str_starts_with($key, 'TL-') && $this->isValidViaHttp($key)) {
             return (new License)->forceFill(['tier' => 'free', 'status' => 'active', 'expires_at' => null]);

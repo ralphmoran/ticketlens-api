@@ -179,4 +179,17 @@ class TeamControllerTest extends TestCase
             'action'         => 'team.member_removed',
         ]);
     }
+
+    public function test_removing_a_member_drops_the_team_plan_and_lead_role(): void
+    {
+        $manager = $this->makeClient();
+        $group = $this->makeGroup($manager);
+        $member = $this->makeClient(['permissions' => \App\Enums\Permission::teamLeadMask()]);
+        $group->users()->attach($member->id);
+
+        $this->actingAs($this->makeOwner())->delete("/console/owner/teams/{$group->id}/members/{$member->id}")->assertRedirect();
+
+        $this->assertSame('free', $member->fresh()->tier);
+        $this->assertSame(0, $member->fresh()->permissions & \App\Enums\Permission::teamLeadMask());
+    }
 }

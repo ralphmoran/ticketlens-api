@@ -30,9 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->redirectGuestsTo(fn () => route('console.login'));
         $middleware->redirectUsersTo(fn () => route('console.dashboard'));
-        // LemonSqueezy posts without a browser session — HMAC signature is the auth mechanism.
         // contact/enterprise is posted from the static landing page, which has no CSRF token.
-        $middleware->validateCsrfTokens(except: ['webhooks/*', 'contact/enterprise']);
+        $middleware->validateCsrfTokens(except: ['contact/enterprise']);
         // The public-api limiter keys on the authenticated key, so auth must run before throttling.
         // Unauthenticated floods are therefore bounded by ValidateApiKey's 5-failure IP lockout.
         $middleware->prependToPriorityList(

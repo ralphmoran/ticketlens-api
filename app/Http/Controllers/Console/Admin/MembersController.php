@@ -5,11 +5,10 @@ namespace App\Http\Controllers\Console\Admin;
 use App\Enums\Permission;
 use App\Exceptions\SeatLimitReached;
 use App\Http\Controllers\Controller;
-use App\Models\Group;
+use App\Models\GroupInvitation;
 use App\Models\License;
 use App\Models\User;
 use App\Services\AuditService;
-use App\Services\LicenseIssuanceService;
 use App\Services\MembersService;
 use App\Services\SseEventService;
 use App\Services\TeamAccessService;
@@ -31,8 +30,8 @@ class MembersController extends Controller
         private readonly AuditService $audit,
         private readonly MembersService $members,
         private readonly TeamAccessService $teamAccess,
-        private readonly LicenseIssuanceService $licenses,
         private readonly TierService $tiers,
+        private readonly SseEventService $events,
     ) {}
 
     public function store(Request $request): RedirectResponse
@@ -48,7 +47,7 @@ class MembersController extends Controller
             return back()->withErrors(['email' => $e->getMessage()]);
         }
 
-        $this->announceMembersChanged($request->user()->ownedGroup);
+        $this->events->membersChanged($request->user()->ownedGroup->id);
 
         return back();
     }
@@ -73,7 +72,7 @@ class MembersController extends Controller
                 'is_pending' => $m->invited_at !== null && $m->activated_at === null,
                 'role'       => match (true) {
                     $m->id === $group->owner_id => 'manager',
-                    (bool) ($m->permissions & Permission::TeamViewHealth->value) => 'lead',
+                    (bool) ($m->permissions & Permission::teamLeadMask()) => 'lead',
                     default => 'dev',
                 },
             ]);
@@ -83,6 +82,9 @@ class MembersController extends Controller
             'members'     => $members,
             'seats_used'  => $members->count(),
             'seats_total' => License::seatLicenseFor($request->user())?->seats,
+            // Email only: the account's name is not the manager's to see before it joins.
+            'invitations' => $group->invitations()->active()->whereHas('user')->with('user:id,email')->get()
+                ->map(fn (GroupInvitation $i) => ['id' => $i->id, 'email' => $i->user->email]),
             'is_owner_of' => $group->owner_id,
         ]);
     }
@@ -98,7 +100,7 @@ class MembersController extends Controller
         abort_if($user->id === $request->user()->id, 422, 'Cannot change your own role.');
         abort_if($group->owner_id === $user->id, 422, 'Manager role cannot be changed here.');
 
-        $leadBit = Permission::TeamViewHealth->value;
+        $leadBit = Permission::teamLeadMask();
 
         if ($validated['role'] === 'lead') {
             $user->permissions |= $leadBit;
@@ -114,7 +116,7 @@ class MembersController extends Controller
             metadata: ['group_id' => $group->id, 'role' => $validated['role']],
         );
 
-        $this->announceMembersChanged($group);
+        $this->events->membersChanged($group->id);
 
         return back();
     }
@@ -137,30 +139,26 @@ class MembersController extends Controller
         // given we just excluded self, but defense-in-depth for a future promoted member).
         abort_if($group->owner_id === $user->id, 422, 'Cannot remove the team manager. Transfer ownership first.');
 
-        \DB::transaction(function () use ($group, $user): void {
-            $group->members()->detach($user->id);
-            // Locked the same way revoke() locks before mutating tier/permissions —
-            // both write the same row, so a concurrent license webhook for this user
-            // during removal must not silently lose one of the two updates.
-            $locked = User::lockForUpdate()->findOrFail($user->id);
-            // Clear lead bit so a re-invited member doesn't inherit stale elevation.
-            $locked->permissions &= ~Permission::TeamViewHealth->value;
-            $locked->save();
-            // Downgrade tier/permissions to whatever the member's own licenses still
-            // justify (free, unless they separately hold a personal license) — the
-            // Team-tier preset granted at invite time (MembersService::invite) does
-            // not expire on its own just because the group membership did.
-            $this->licenses->syncUserTierToOwnLicenses($locked);
-        });
+        $this->members->remove($request->user(), $group, $user, $request->ip());
+
+        return back();
+    }
+
+    public function cancelInvitation(Request $request, GroupInvitation $invitation): RedirectResponse
+    {
+        $group = $request->user()->ownedGroup;
+
+        abort_unless($group !== null, 403);
+        abort_unless($invitation->group_id === $group->id, 404);
+
+        $invitation->delete();
 
         $this->audit->log(
             actor: $request->user(),
-            action: 'team.member_removed',
-            target: $user,
+            action: 'team.invitation_cancelled',
+            target: $invitation->user,
             metadata: ['group_id' => $group->id],
         );
-
-        $this->announceMembersChanged($group);
 
         return back();
     }
@@ -232,14 +230,8 @@ class MembersController extends Controller
             metadata: ['group_id' => $group->id, 'from_user_id' => $manager->id],
         );
 
-        $this->announceMembersChanged($group);
+        $this->events->membersChanged($group->id);
 
         return redirect()->route('console.dashboard');
-    }
-
-    // Always after the write has committed, so a page reloading on the event sees the new roster.
-    private function announceMembersChanged(Group $group): void
-    {
-        app(SseEventService::class)->publish($group->id, 'members.changed', []);
     }
 }

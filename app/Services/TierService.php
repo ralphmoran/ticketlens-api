@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 class TierService
 {
-    /** Only these tiers carry team-manager bits on users.permissions. */
-    private const MANAGER_TIERS = ['team', 'enterprise'];
+    /** Team plans: they carry team-manager bits, and a member's license covers the team. */
+    public const TEAM_TIERS = ['team', 'enterprise'];
 
     /**
      * Compute the permissions bitmask for a tier from the tier_features table.
@@ -66,7 +66,9 @@ class TierService
                 $permissions |= $this->managerMask($user->tier);
             }
 
-            $user->permissions = $permissions;
+            // The lead role is assigned per person, so re-syncs keep it. PermissionService
+            // decides whether it currently grants anything.
+            $user->permissions = $permissions | ($user->permissions & Permission::teamLeadMask());
             $user->save();
         });
     }
@@ -86,22 +88,25 @@ class TierService
         $permissions       = $this->permissionsForTier($tier);
         $managerPermissions = $permissions | $this->managerMask($tier);
 
-        DB::transaction(function () use ($tier, $permissions, $managerPermissions): void {
+        // Keeps each person's lead bit, which no tier defines.
+        $keepingLead = fn (int $bits) => DB::raw(sprintf('(permissions & %d) | %d', Permission::teamLeadMask(), $bits));
+
+        DB::transaction(function () use ($tier, $permissions, $managerPermissions, $keepingLead): void {
             User::where('tier', $tier)
                 ->where('is_owner', false)
                 ->whereDoesntHave('ownedGroup')
-                ->update(['permissions' => $permissions]);
+                ->update(['permissions' => $keepingLead($permissions)]);
 
             User::where('tier', $tier)
                 ->where('is_owner', false)
                 ->whereHas('ownedGroup')
-                ->update(['permissions' => $managerPermissions]);
+                ->update(['permissions' => $keepingLead($managerPermissions)]);
         });
     }
 
     /** Manager bits a group owner on this tier may hold. */
     public function managerMask(string $tier): int
     {
-        return in_array($tier, self::MANAGER_TIERS, true) ? Permission::teamManagerMask() : 0;
+        return in_array($tier, self::TEAM_TIERS, true) ? Permission::teamManagerMask() : 0;
     }
 }

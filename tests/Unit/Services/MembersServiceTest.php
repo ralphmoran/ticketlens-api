@@ -6,8 +6,6 @@ use App\Exceptions\SeatLimitReached;
 use App\Models\Group;
 use App\Models\License;
 use App\Models\User;
-use App\Services\AuditService;
-use App\Services\LicenseIssuanceService;
 use App\Services\MembersService;
 use App\Services\TeamAccessService;
 use Database\Seeders\FeatureSeeder;
@@ -26,7 +24,7 @@ class MembersServiceTest extends TestCase
     {
         parent::setUp();
         Notification::fake();
-        $this->service = new MembersService(new AuditService, new LicenseIssuanceService(new AuditService));
+        $this->service = app(MembersService::class);
     }
 
     private function makeManagerWithSeats(int $seats): User
@@ -41,7 +39,7 @@ class MembersServiceTest extends TestCase
             'status' => 'active', 'tier' => 'team', 'seats' => $seats,
         ]);
 
-        return $manager;
+        return $manager->fresh();
     }
 
     public function test_invite_creates_user_when_email_not_registered(): void
@@ -72,7 +70,7 @@ class MembersServiceTest extends TestCase
         Notification::assertSentTo($user, ResetPassword::class);
     }
 
-    public function test_invite_is_idempotent_for_existing_user(): void
+    public function test_invite_only_invites_an_existing_account(): void
     {
         $manager = $this->makeManagerWithSeats(5);
         $existing = User::factory()->create(['email' => 'already@example.com']);
@@ -80,7 +78,8 @@ class MembersServiceTest extends TestCase
         $user = $this->service->invite($manager, 'already@example.com');
 
         $this->assertSame($existing->id, $user->id);
-        $this->assertTrue($manager->ownedGroup->members()->where('users.id', $existing->id)->exists());
+        $this->assertFalse($manager->ownedGroup->members()->where('users.id', $existing->id)->exists());
+        $this->assertSame(1, $manager->ownedGroup->invitations()->count());
     }
 
     public function test_reinviting_a_plain_existing_user_into_a_team_never_makes_them_a_group_owner(): void
@@ -92,6 +91,7 @@ class MembersServiceTest extends TestCase
         $existing = User::factory()->create(['email' => 'already@example.com']);
 
         $this->service->invite($manager, 'already@example.com');
+        $this->service->accept($manager->ownedGroup->invitations()->sole(), $existing);
 
         $fresh = $existing->fresh();
         $this->assertSame('team', $fresh->tier);

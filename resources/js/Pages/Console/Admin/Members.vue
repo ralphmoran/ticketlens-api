@@ -16,6 +16,7 @@ const props = defineProps({
     seats_used:  Number,
     seats_total: Number,
     is_owner_of: Number,
+    invitations: { type: Array, default: () => [] },
 })
 
 const page = usePage()
@@ -63,6 +64,10 @@ function setRole(memberId, role) {
 
 function resendInvite(memberId) {
     router.post(`/console/admin/members/${memberId}/resend-invite`, {}, { preserveScroll: true })
+}
+
+function cancelInvitation(invitationId) {
+    router.delete(`/console/admin/members/invitations/${invitationId}`, { preserveScroll: true })
 }
 
 const hasLicense = () => props.seats_total !== null && props.seats_total !== undefined
@@ -121,6 +126,36 @@ const atLimit    = () => hasLicense() && props.seats_used >= props.seats_total
                     Invite
                 </button>
             </form>
+        </div>
+
+        <!-- Invitations awaiting an answer -->
+        <div v-if="invitations.length" class="tl-card tl-card--flush tl-card-gap">
+            <div class="tl-table-scroll">
+            <table class="tl-table">
+                <thead>
+                    <tr class="tl-thead">
+                        <th class="tl-th">Invited</th>
+                        <th class="tl-th tl-th--right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="tl-divide">
+                    <tr v-for="invitation in invitations" :key="invitation.id" class="tl-tr">
+                        <td class="tl-td">
+                            <div class="tl-row tl-row--tight">
+                                <p class="tl-hint tl-mono--xs">{{ invitation.email }}</p>
+                                <span class="tl-badge tl-badge--warn">Pending</span>
+                            </div>
+                        </td>
+                        <td class="tl-td tl-td--right">
+                            <button type="button" @click="cancelInvitation(invitation.id)" class="tl-btn-ghost tl-btn-ghost--danger">
+                                <TlIcon name="x-circle" class="tl-ic tl-ic--sm" />
+                                Cancel
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            </div>
         </div>
 
         <!-- Members table -->

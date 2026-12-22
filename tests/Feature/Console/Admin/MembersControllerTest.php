@@ -533,6 +533,9 @@ class MembersControllerTest extends TestCase
         $this->actingAs($manager)
             ->post('/console/admin/members', ['email' => $member->email])
             ->assertRedirect();
+        $this->actingAs($member->fresh())
+            ->post('/console/invitations/' . $manager->ownedGroup->invitations()->sole()->id . '/accept')
+            ->assertRedirect('/console/dashboard');
 
         $fresh = $member->fresh();
         $this->assertSame('team', $fresh->tier);

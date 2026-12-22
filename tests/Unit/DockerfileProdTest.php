@@ -61,7 +61,7 @@ class DockerfileProdTest extends TestCase
         $compose = file_get_contents($this->root('docker-compose.prod.yml'));
 
         foreach ([
-            'LEMON_SQUEEZY_WEBHOOK_SECRET', 'SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET',
+            'SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET',
             'SLACK_SIGNING_SECRET', 'SLACK_REDIRECT_URI', 'INERTIA_SSR_ENABLED', 'ENTERPRISE_CONTACT_EMAIL',
         ] as $key) {
             $this->assertMatchesRegularExpression("/^\s+$key:/m", $compose, "$key is documented but never reaches the container");
@@ -80,9 +80,7 @@ class DockerfileProdTest extends TestCase
     {
         $compose = file_get_contents($this->root('docker-compose.prod.yml'));
 
-        foreach (['LEMON_SQUEEZY_WEBHOOK_SECRET', 'ENTERPRISE_CONTACT_EMAIL'] as $key) {
-            $this->assertStringContainsString('${' . $key . ':?', $compose, "$key must abort compose when unset");
-        }
+        $this->assertStringContainsString('${ENTERPRISE_CONTACT_EMAIL:?', $compose, 'must abort compose when unset');
     }
 
     public function test_only_the_app_service_builds_the_image(): void

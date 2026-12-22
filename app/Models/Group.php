@@ -31,6 +31,11 @@ class Group extends Model
         return $this->users();
     }
 
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(GroupInvitation::class);
+    }
+
     public function aiProviderPools(): HasMany
     {
         return $this->hasMany(AiProviderPool::class);

@@ -68,9 +68,7 @@ class LicenseController extends Controller
     public function create(): Response
     {
         return Inertia::render('Console/Owner/Licenses/Create', [
-            // Exclude the owner row from the recipient picker — issuing a license
-            // to the owner would route through bootstrapTeamGroup() and overwrite
-            // the owner sentinel tier/permissions.
+            // The platform owner holds no license, so is not offered as a recipient.
             'clients' => User::query()
                 ->where('is_owner', false)
                 ->whereNull('deleted_at')
@@ -136,6 +134,11 @@ class LicenseController extends Controller
         $expiresAt = isset($validated['expires_at']) ? Carbon::parse($validated['expires_at']) : null;
 
         $license->update(['expires_at' => $expiresAt]);
+
+        // Add-on rows carry seats only, so their dates never change anyone's tier.
+        if (! $license->granted_by_owner_as_addon) {
+            $this->issuance->reconcile(User::withTrashed()->findOrFail($license->user_id));
+        }
 
         $this->audit->log(
             actor: $request->user(),

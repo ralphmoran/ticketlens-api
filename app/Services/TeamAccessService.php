@@ -18,9 +18,8 @@ use Illuminate\Support\Str;
  * plus invite-ability, independent of their billing tier — a reusable
  * pattern for future owner-managed paid add-ons.
  *
- * Deliberately distinct from LicenseIssuanceService::bootstrapTeamGroup(),
- * which is Team/Enterprise-only and bakes manager bits + tier directly into
- * users.tier/permissions. This service never touches either column — access
+ * Deliberately distinct from LicenseIssuanceService::issue(), whose licenses
+ * change users.tier/permissions. This service never touches either column — access
  * lives entirely in UserFeatureGrant (revocable, expirable, survives a tier
  * resync) and a dedicated License row flagged granted_by_owner_as_addon so
  * revenue reporting can exclude comped seats from MRR math.
@@ -28,7 +27,6 @@ use Illuminate\Support\Str;
 class TeamAccessService
 {
     private const MANAGER_FEATURE_NAMES = ['team_manage_members', 'team_manage_seats'];
-    private const EXCLUDED_TIERS        = ['team', 'enterprise'];
     private const MIN_SEATS             = 2;
 
     public function __construct(private readonly AuditService $audit) {}
@@ -49,7 +47,7 @@ class TeamAccessService
             throw new InvalidGrantRecipient('Team Access cannot be granted to the platform owner.');
         }
 
-        if (in_array($recipient->tier, self::EXCLUDED_TIERS, true)) {
+        if (in_array($recipient->tier, TierService::TEAM_TIERS, true)) {
             throw new InvalidGrantRecipient('Team/Enterprise clients already have team capability via their tier.');
         }
 

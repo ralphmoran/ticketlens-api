@@ -641,6 +641,20 @@
           }
         }
       },
+      "WebhookTestEvent": {
+        "type": "object",
+        "required": ["id", "event", "created_at", "data"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "Delivery id, same as TicketLens-Delivery" },
+          "event": { "type": "string", "const": "webhook.test" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "data": {
+            "type": "object",
+            "required": ["endpoint_id"],
+            "properties": { "endpoint_id": { "type": "integer" } }
+          }
+        }
+      },
       "TriagePushedEvent": {
         "type": "object",
         "required": [
@@ -692,6 +706,17 @@
     }
   },
   "webhooks": {
+    "webhook.test": {
+      "post": {
+        "summary": "A test event was requested in Console",
+        "description": "Sent once when you press Send test event on an active endpoint. Never retried, and it does not count towards disabling the endpoint. Signed with the same headers as triage.pushed; TicketLens-Event is `webhook.test`. Respond with any 2xx within 5 seconds.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebhookTestEvent" } } }
+        },
+        "responses": { "2XX": { "description": "Acknowledged" } }
+      }
+    },
     "triage.pushed": {
       "post": {
         "summary": "A triage snapshot was pushed",

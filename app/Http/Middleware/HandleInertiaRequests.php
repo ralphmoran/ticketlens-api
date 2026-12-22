@@ -92,6 +92,7 @@ class HandleInertiaRequests extends Middleware
                 'cli_token_generated'      => $request->session()->get('cli_token_generated'),
                 'api_key_generated'        => $request->session()->get('api_key_generated'),
                 'webhook_secret_generated' => $request->session()->get('webhook_secret_generated'),
+                'webhook_test_result'      => $request->session()->get('webhook_test_result'),
                 'status'                   => $request->session()->get('status'),
                 'success'                  => $request->session()->get('success'),
                 'rule_type'                => $request->session()->get('rule_type'),

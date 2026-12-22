@@ -17,7 +17,7 @@ class WebhookEndpoint extends Model
     /** Consecutive exhausted deliveries before the endpoint is switched off. */
     public const DISABLE_AFTER_FAILURES = 10;
 
-    protected $fillable = ['user_id', 'url', 'secret', 'failure_count', 'last_delivered_at', 'disabled_at'];
+    protected $fillable = ['user_id', 'url', 'secret', 'failure_count', 'last_failure_reason', 'last_delivered_at', 'disabled_at'];
 
     protected $casts = [
         'secret'            => 'encrypted',
@@ -37,9 +37,30 @@ class WebhookEndpoint extends Model
         return $query->whereNull('disabled_at');
     }
 
+    /** Whether the owner may still receive events: not suspended and on a tier with webhooks. */
+    public function ownerEntitled(): bool
+    {
+        $user = $this->user;
+
+        return $user && ! $user->suspended_at && ApiKey::entitles($user);
+    }
+
+    /** Queries the row directly: a stale model would skip columns it believes are unchanged. */
     public function recordSuccess(): void
     {
-        $this->update(['failure_count' => 0, 'last_delivered_at' => now()]);
+        static::whereKey($this->id)->update(['failure_count' => 0, 'last_failure_reason' => null, 'last_delivered_at' => now()]);
+    }
+
+    /** Also queried directly: the model was loaded before the handshake, and attempts may have written since. */
+    public function reEnable(): void
+    {
+        static::whereKey($this->id)->update(['disabled_at' => null, 'failure_count' => 0, 'last_failure_reason' => null]);
+    }
+
+    /** Stored on every attempt; `failure_count` only rises once all retries are exhausted. */
+    public function recordAttemptFailure(string $reason): void
+    {
+        static::whereKey($this->id)->update(['last_failure_reason' => $reason]);
     }
 
     /** Atomic: concurrent failed deliveries must not undercount, and a stale model must not re-enable. */

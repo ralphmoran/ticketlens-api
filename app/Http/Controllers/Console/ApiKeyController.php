@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Models\WebhookEndpoint;
+use App\Services\WebhookFailureReason;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,7 @@ class ApiKeyController extends Controller
                 'id'                => $endpoint->id,
                 'url'               => $endpoint->url,
                 'failure_count'     => $endpoint->failure_count,
+                'last_failure'      => WebhookFailureReason::label($endpoint->last_failure_reason),
                 'last_delivered_at' => $endpoint->last_delivered_at?->toIso8601String(),
                 'disabled_at'       => $endpoint->disabled_at?->toIso8601String(),
                 'created_at'        => $endpoint->created_at->toIso8601String(),

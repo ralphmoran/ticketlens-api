@@ -9,12 +9,16 @@ use App\Models\TriageSnapshot;
 use App\Models\User;
 use App\Models\WebhookEndpoint;
 use App\Services\WebhookDispatcher;
+use App\Services\WebhookResponseTooLarge;
 use App\Services\WebhookSender;
 use App\Services\WebhookUrlGuard;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -236,6 +240,93 @@ class WebhookDeliveryTest extends TestCase
         $this->assertSame(5, $job->tries);
         $this->assertSame(30, $job->timeout);
         $this->assertSame([10, 60, 300, 1800], $job->backoff());
+    }
+
+    // ── Last failure reason ───────────────────────────────────────────────────
+
+    /** @return array<string, array{Closure, string}> */
+    public static function failedAttempts(): array
+    {
+        $connection = fn (string $message) => fn () => throw new ConnectionException($message);
+
+        return [
+            'non-2xx answer'    => [fn () => Http::response('secret body', 502), 'http_502'],
+            'redirect'          => [fn () => Http::response('', 302), 'http_302'],
+            'timeout'           => [$connection('cURL error 28: timed out for https://hooks.example.com/tl?token=x'), 'timeout'],
+            'bad TLS'           => [$connection('cURL error 60: certificate has expired'), 'tls'],
+            'no connection'     => [$connection('cURL error 7: Failed to connect'), 'unreachable'],
+            'oversized'         => [fn () => throw new WebhookResponseTooLarge(), 'too_large'],
+            'wrapped oversized' => [fn () => throw new ConnectionException('cURL error 23', 0, new WebhookResponseTooLarge()), 'too_large'],
+            'other TLS'         => [$connection('cURL error 77: problem with the CA cert'), 'tls'],
+            'unexpected'        => [fn () => throw new RuntimeException('boom with details'), 'error'],
+        ];
+    }
+
+    #[DataProvider('failedAttempts')]
+    public function test_failed_attempt_records_a_reason_code_without_counting_a_failure(Closure $receiver, string $reason): void
+    {
+        Http::fake($receiver);
+        $endpoint = $this->endpoint(User::factory()->create(['tier' => 'pro']));
+
+        try {
+            $this->deliver($endpoint);
+            $this->fail('a failed attempt must still throw so the queue retries');
+        } catch (\Exception) {
+        }
+
+        $fresh = $endpoint->fresh();
+        $this->assertSame($reason, $fresh->last_failure_reason);
+        $this->assertSame(0, $fresh->failure_count);
+    }
+
+    public function test_guard_rejection_records_url_refused(): void
+    {
+        Http::fake();
+        $endpoint = $this->endpoint(User::factory()->create(['tier' => 'pro']));
+        $this->app->instance(WebhookUrlGuard::class, new WebhookUrlGuard(fn () => ['169.254.169.254']));
+
+        try {
+            $this->deliver($endpoint);
+            $this->fail('a guard rejection must throw');
+        } catch (RuntimeException) {
+        }
+
+        $this->assertSame('url_refused', $endpoint->fresh()->last_failure_reason);
+    }
+
+    public function test_successful_delivery_clears_a_reason_written_after_the_model_was_loaded(): void
+    {
+        $endpoint = $this->endpoint(User::factory()->create(['tier' => 'pro']));
+        $stale    = WebhookEndpoint::find($endpoint->id);
+        $endpoint->recordAttemptFailure('http_500');
+
+        $stale->recordSuccess();
+
+        $this->assertNull($endpoint->fresh()->last_failure_reason);
+    }
+
+    public function test_success_on_an_endpoint_deleted_mid_send_does_not_throw(): void
+    {
+        $endpoint = $this->endpoint(User::factory()->create(['tier' => 'pro']));
+        $stale    = WebhookEndpoint::find($endpoint->id);
+        $endpoint->delete();
+
+        $stale->recordSuccess();
+
+        $this->assertDatabaseMissing('webhook_endpoints', ['id' => $stale->id]);
+    }
+
+    public function test_re_enable_clears_a_reason_written_during_the_handshake(): void
+    {
+        $endpoint = $this->endpoint(User::factory()->create(['tier' => 'pro']), ['disabled_at' => now()]);
+        $stale    = WebhookEndpoint::find($endpoint->id);
+        $endpoint->recordAttemptFailure('http_500');
+
+        $stale->reEnable();
+
+        $fresh = $endpoint->fresh();
+        $this->assertNull($fresh->last_failure_reason);
+        $this->assertNull($fresh->disabled_at);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

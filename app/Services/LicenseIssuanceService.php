@@ -193,8 +193,7 @@ class LicenseIssuanceService
     {
         $tiers = License::where('user_id', $userId)
             ->when($excludeLicenseId !== null, fn ($q) => $q->where('id', '!=', $excludeLicenseId))
-            ->where('status', 'active')
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->active()
             ->pluck('tier');
 
         return $tiers->reduce(

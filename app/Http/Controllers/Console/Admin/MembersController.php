@@ -13,6 +13,7 @@ use App\Services\LicenseIssuanceService;
 use App\Services\MembersService;
 use App\Services\SseEventService;
 use App\Services\TeamAccessService;
+use App\Services\TierService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -31,6 +32,7 @@ class MembersController extends Controller
         private readonly MembersService $members,
         private readonly TeamAccessService $teamAccess,
         private readonly LicenseIssuanceService $licenses,
+        private readonly TierService $tiers,
     ) {}
 
     public function store(Request $request): RedirectResponse
@@ -76,19 +78,11 @@ class MembersController extends Controller
                 },
             ]);
 
-        // Same dual-license shape as MembersService::invite() — a Team-Access
-        // addon license always has more seats than a real Free/Pro license,
-        // so ordering by seats descending deterministically picks it.
-        $license = License::where('user_id', $request->user()->id)
-            ->where('status', 'active')
-            ->orderByDesc('seats')
-            ->first(['id', 'tier', 'seats', 'expires_at']);
-
         return Inertia::render('Console/Admin/Members', [
             'group'       => ['id' => $group->id, 'name' => $group->name],
             'members'     => $members,
             'seats_used'  => $members->count(),
-            'seats_total' => $license?->seats,
+            'seats_total' => License::seatLicenseFor($request->user())?->seats,
             'is_owner_of' => $group->owner_id,
         ]);
     }
@@ -204,7 +198,12 @@ class MembersController extends Controller
         abort_unless($group->members()->where('users.id', $user->id)->exists(), 404);
         abort_if($user->id === $manager->id, 422, 'You are already the manager.');
 
-        \DB::transaction(function () use ($manager, $user, $group) {
+        $mask = Permission::teamManagerMask();
+        $managerHasRawBits = ($manager->permissions & $mask) !== 0;
+        // Refuse rather than hand over a group whose new owner could not manage it.
+        abort_if($managerHasRawBits && $this->tiers->managerMask($user->tier) === 0, 422, 'The new manager needs a Team plan.');
+
+        \DB::transaction(function () use ($manager, $user, $group, $mask, $managerHasRawBits) {
             // Swap owner_id
             $group->update(['owner_id' => $user->id]);
 
@@ -212,9 +211,6 @@ class MembersController extends Controller
             // whichever the old owner actually had — never both, or a later
             // TeamAccessService::revoke() (grant-only) would leave a raw-bit
             // manager permanently un-revocable.
-            $mask = Permission::teamManagerMask();
-            $managerHasRawBits = ($manager->permissions & $mask) !== 0;
-
             if ($managerHasRawBits) {
                 $user->permissions |= $mask;
                 $user->save();

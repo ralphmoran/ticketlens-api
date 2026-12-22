@@ -109,6 +109,18 @@ class OwnerProtectionTest extends TestCase
         $this->assertSame($tierFeatureCount, DB::table('tier_features')->count());
     }
 
+    public function test_reset_command_leaves_the_full_reference_rows(): void
+    {
+        $this->artisan('db:seed', ['--class' => 'FeatureSeeder'])->assertSuccessful();
+        User::factory()->create(['is_owner' => true]);
+
+        $this->artisan('db:reset-to-owner', ['--force' => true])->assertSuccessful();
+
+        $this->assertSame(13, DB::table('features')->count());
+        $this->assertSame(26, DB::table('tier_features')->count());
+        $this->assertSame(3, DB::table('brief_templates')->where('is_system', true)->count());
+    }
+
     public function test_reset_command_truncates_licenses_and_usage_data(): void
     {
         User::factory()->create(['is_owner' => true]);

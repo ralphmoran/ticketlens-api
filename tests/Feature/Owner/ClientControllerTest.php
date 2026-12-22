@@ -132,9 +132,6 @@ class ClientControllerTest extends TestCase
     {
         $owner  = $this->makeOwner();
         $client = $this->makeClient();
-        \App\Models\Feature::create(['name' => 'schedules',           'bit_value' => 1,   'label' => 'Schedules',             'sort_order' => 10]);
-        \App\Models\Feature::create(['name' => 'team_manage_members', 'bit_value' => 128, 'label' => 'Team: Manage Members',  'sort_order' => 80]);
-        \App\Models\Feature::create(['name' => 'team_manage_seats',   'bit_value' => 256, 'label' => 'Team: Manage Seats',    'sort_order' => 90]);
 
         $response = $this->actingAs($owner)->get("/console/owner/clients/{$client->id}");
 
@@ -159,8 +156,6 @@ class ClientControllerTest extends TestCase
     {
         $owner  = $this->makeOwner();
         $client = $this->makeClient();
-        \App\Models\Feature::create(['name' => 'schedules',  'bit_value' => 1, 'label' => 'Schedules',   'sort_order' => 10]);
-        \App\Models\Feature::create(['name' => 'compliance', 'bit_value' => 8, 'label' => 'Compliance',  'sort_order' => 40]);
 
         $response = $this->actingAs($owner)->get("/console/owner/clients/{$client->id}");
 

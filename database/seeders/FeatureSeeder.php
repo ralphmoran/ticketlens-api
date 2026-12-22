@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\Permission;
 use App\Models\Feature;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -9,10 +10,14 @@ use Illuminate\Support\Facades\DB;
 /**
  * Seeds the features table and default tier→feature mappings.
  *
- * Bit values match app/Enums/Permission.php exactly.
- * Tier presets: free=64, pro=2119 (64|4|2|1|2048), team=6783 (2687|4096 Recall).
+ * Bit values match app/Enums/Permission.php; its presets decide the tiers.
+ * Insert-only: rows the Owner Panel has changed are never touched. Tier rows
+ * are added only for a feature this run creates.
  *
- * Run: php artisan db:seed --class=FeatureSeeder
+ * Migration 2026_12_22_000001 runs it, so fresh databases need no seeding.
+ * A new feature needs a new migration that calls ReferenceDataSeeder.
+ * Migrations run this code, so it must work on the schema of 2026_12_22.
+ * It never updates users; such a migration must backfill their bits itself.
  */
 class FeatureSeeder extends Seeder
 {
@@ -32,44 +37,32 @@ class FeatureSeeder extends Seeder
         ['name' => 'recall',            'bit_value' => 4096, 'label' => 'Recall',                  'description' => 'Team knowledge notes — captured, synced, and surfaced back into ticket briefs (owner-assigned per tier or per client, not a tier preset default)', 'sort_order' => 100],
     ];
 
-    // Default tier→feature preset (mirrors Permission enum presets)
-    // free=64, pro=2119 (64|4|2|1|2048), team=enterprise=6783 (pro|8|16|32|512|4096)
-    // Note: bit 1024 (TeamViewHealth) is manager-assigned, not in any tier preset.
-    private const TIER_PRESETS = [
-        'free' => [64],
-        'pro'  => [64, 4, 2, 1, 2048],
-        'team' => [64, 32, 16, 8, 4, 2, 1, 512, 2048, 4096],
-        'enterprise' => [64, 32, 16, 8, 4, 2, 1, 512, 2048, 4096],
-    ];
-
     public function run(): void
     {
-        // Upsert features
-        foreach (self::FEATURES as $data) {
-            Feature::updateOrCreate(
-                ['name' => $data['name']],
-                $data,
-            );
-        }
+        $existing = Feature::pluck('name')->all();
+        $missing  = array_filter(self::FEATURES, fn (array $data) => ! in_array($data['name'], $existing, true));
 
-        $this->command?->info('  Features seeded: ' . count(self::FEATURES));
+        // One transaction: a feature left without tier rows would never be repaired.
+        DB::transaction(function () use ($missing): void {
+            foreach ($missing as $data) {
+                $this->createWithTiers($data);
+            }
+        });
 
-        // Build tier_features from presets — insertOrIgnore is idempotent and safe to re-run.
-        // Do NOT truncate here: the Owner Panel allows per-tier customisation that must be preserved.
-        $featuresByBit = Feature::all()->keyBy('bit_value');
+        $this->command?->info('  Features added: ' . count($missing));
+    }
 
-        foreach (self::TIER_PRESETS as $tier => $bits) {
-            foreach ($bits as $bit) {
-                $feature = $featuresByBit->get($bit);
-                if ($feature) {
-                    DB::table('tier_features')->insertOrIgnore([
-                        'tier'       => $tier,
-                        'feature_id' => $feature->id,
-                    ]);
-                }
+    private function createWithTiers(array $data): void
+    {
+        $feature = Feature::create($data);
+
+        foreach (Permission::tierPresets() as $tier => $preset) {
+            if ($preset & $feature->bit_value) {
+                DB::table('tier_features')->insertOrIgnore([
+                    'tier'       => $tier,
+                    'feature_id' => $feature->id,
+                ]);
             }
         }
-
-        $this->command?->info('  Tier→feature mappings seeded.');
     }
 }

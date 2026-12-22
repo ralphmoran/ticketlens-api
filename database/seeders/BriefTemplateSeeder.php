@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\BriefTemplate;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class BriefTemplateSeeder extends Seeder
 {
@@ -54,20 +54,29 @@ class BriefTemplateSeeder extends Seeder
             ],
         ];
 
-        $now = now();
         foreach ($templates as $data) {
-            \DB::table('brief_templates')->upsert(
-                [array_merge($data, [
-                    'group_id'   => null,
-                    'is_system'  => true,
-                    'created_by' => null,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                    'sections'   => json_encode($data['sections']),
-                ])],
-                ['slug', 'group_id'],
-                ['name', 'description', 'sections', 'updated_at']
-            );
+            $this->insertIfMissing($data);
         }
+    }
+
+    /**
+     * Insert-only, so Owner edits survive. Not insertOrIgnore: system rows have a
+     * NULL group_id, which a unique key never matches.
+     */
+    private function insertIfMissing(array $data): void
+    {
+        $key = ['slug' => $data['slug'], 'group_id' => null, 'is_system' => true];
+
+        if (DB::table('brief_templates')->where($key)->exists()) {
+            return;
+        }
+
+        DB::table('brief_templates')->insert($key + [
+            'name'        => $data['name'],
+            'description' => $data['description'],
+            'sections'    => json_encode($data['sections']),
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
     }
 }

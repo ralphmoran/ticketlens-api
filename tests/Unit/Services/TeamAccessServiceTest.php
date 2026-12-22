@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Models\UserFeatureGrant;
 use App\Services\AuditService;
 use App\Services\TeamAccessService;
-use Database\Seeders\FeatureSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -24,10 +23,6 @@ class TeamAccessServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // RefreshDatabase's ephemeral test DB starts with an empty `features`
-        // table (FeatureSeeder is a seeder, not a migration) — team_manage_members
-        // and team_manage_seats must exist for grant()/revoke() to resolve them.
-        $this->seed(FeatureSeeder::class);
         $this->service = new TeamAccessService(new AuditService);
     }
 

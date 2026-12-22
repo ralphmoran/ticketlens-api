@@ -25,7 +25,7 @@ class PermissionServiceTest extends TestCase
 
     private function makeFeature(int $bit): Feature
     {
-        return Feature::create([
+        return Feature::updateOrCreate(['bit_value' => $bit], [
             'name'       => "feature_{$bit}",
             'bit_value'  => $bit,
             'label'      => "Feature {$bit}",

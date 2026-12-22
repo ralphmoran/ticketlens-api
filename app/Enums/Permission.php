@@ -26,6 +26,13 @@ enum Permission: int
     public static function pro(): int        { return self::Schedules->value | self::Digests->value | self::Summarize->value | self::SavingsAnalytics->value | self::WorkflowRules->value; }                    // 2119
     public static function team(): int       { return self::pro() | self::Compliance->value | self::Export->value | self::MultiAccount->value | self::AttentionQueue->value | self::Recall->value; }             // 6783
     public static function enterprise(): int { return self::team(); }                                                                                                               // 6783
+
+    /** @return array<string, int> preset bitmask per customer tier */
+    public static function tierPresets(): array
+    {
+        return ['free' => self::free(), 'pro' => self::pro(), 'team' => self::team(), 'enterprise' => self::enterprise()];
+    }
+
     /** Team-manager bits OR'd onto the group owner's permissions (not in TIER_TEAM — rank-and-file seats don't get these). */
     public static function teamManagerMask(): int { return self::TeamManageMembers->value | self::TeamManageSeats->value; }                                                         // 384
     /** Team-lead bit — assigned by manager to elevate a member to lead (Team Health access). Not in any tier preset. */

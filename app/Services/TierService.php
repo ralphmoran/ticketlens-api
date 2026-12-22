@@ -15,7 +15,7 @@ class TierService
      */
     public function permissionsForTier(string $tier): int
     {
-        return Cache::remember("tier_permissions:{$tier}", 300, function () use ($tier): int {
+        return Cache::remember(self::cacheKey($tier), 300, function () use ($tier): int {
             $bits = DB::table('tier_features')
                 ->join('features', 'features.id', '=', 'tier_features.feature_id')
                 ->where('tier_features.tier', $tier)
@@ -23,6 +23,19 @@ class TierService
 
             return $bits->reduce(fn (int $carry, int $bit) => $carry | $bit, 0);
         });
+    }
+
+    /** For callers that change tier_features outside syncAllForTier(). */
+    public static function forgetCachedPermissions(): void
+    {
+        foreach (array_keys(Permission::tierPresets()) as $tier) {
+            Cache::forget(self::cacheKey($tier));
+        }
+    }
+
+    private static function cacheKey(string $tier): string
+    {
+        return "tier_permissions:{$tier}";
     }
 
     /**
@@ -67,7 +80,7 @@ class TierService
     {
         // Flush stale cache before recomputing — this method is called after tier_features
         // change, so the cached bitmask must not be used.
-        Cache::forget("tier_permissions:{$tier}");
+        Cache::forget(self::cacheKey($tier));
         $permissions       = $this->permissionsForTier($tier);
         $managerPermissions = $permissions | Permission::teamManagerMask();
 

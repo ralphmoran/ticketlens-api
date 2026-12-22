@@ -1,40 +1,9 @@
 <?php
 
-use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Broadcast;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 
 Broadcast::routes(['middleware' => ['web', 'auth', 'verified', 'throttle:20,1']]);
-
-// M4: per-email counter supplements the route-level IP throttle (throttle:5,1).
-// Different IPs submitting the same email address are collectively capped at 5/min.
-RateLimiter::for('login-by-email', function ($r) {
-    $email = $r->input('email');
-    $key = $email ? 'login-by-email:' . strtolower($email) : 'login-by-email-ip:' . $r->ip();
-    return Limit::perMinute(5)->by($key);
-});
-
-// Caps registration attempts per email across all IPs (distributed attack mitigation).
-RateLimiter::for('register-by-email', function ($r) {
-    $email = $r->input('email');
-    $key = $email ? 'register-email:' . strtolower($email) : 'register-email-ip:' . $r->ip();
-    return Limit::perHour(10)->by($key);
-});
-
-// Caps reset-link requests per email across all IPs — prevents inbox flooding and token churn.
-RateLimiter::for('reset-by-email', function ($r) {
-    $email = $r->input('email');
-    $key = $email ? 'reset-email:' . strtolower($email) : 'reset-email-ip:' . $r->ip();
-    return Limit::perHour(3)->by($key);
-});
-
-// The form is public and sends real mail: cap per IP, per email, and globally per day.
-RateLimiter::for('enterprise-contact', fn ($r) => [
-    Limit::perMinute(5)->by('enterprise-contact-ip:' . $r->ip()),
-    Limit::perHour(3)->by('enterprise-contact-email:' . strtolower((string) $r->input('email', $r->ip()))),
-    Limit::perDay(200)->by('enterprise-contact-global'),
-]);
 
 Route::get('/', fn () => response()->file(public_path('landing.html')));
 Route::post('/contact/enterprise', \App\Http\Controllers\Web\EnterpriseContactController::class)

@@ -15,31 +15,14 @@ use App\Http\Controllers\Api\TeamJiraConfigController;
 use App\Http\Controllers\Api\Triage\CollisionsController;
 use App\Http\Controllers\Api\Triage\PushController;
 use App\Http\Controllers\Api\Triage\ShareController;
-use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 
 // Public health check — no auth, rate-limited by IP
-RateLimiter::for('health', fn(Request $r) => Limit::perMinute(60)->by($r->ip()));
 Route::get('/v1/health', \App\Http\Controllers\Api\HealthController::class)
     ->middleware('throttle:health')
     ->name('api.health');
 
-// Define named rate limiters
-RateLimiter::for('api-global', fn(Request $r) => Limit::perMinute(120)->by($r->ip()));
-RateLimiter::for('summarize',  fn(Request $r) => Limit::perMinute(10)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('schedule',   fn(Request $r) => Limit::perMinute(5)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('digest',      fn(Request $r) => Limit::perMinute(20)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('consensus',   fn(Request $r) => Limit::perMinute(10)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('ai-test',     fn(Request $r) => Limit::perMinute(5)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('triage',      fn(Request $r) => Limit::perMinute(30)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('recall',      fn(Request $r) => Limit::perMinute(30)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('team-config', fn(Request $r) => Limit::perMinute(30)->by($r->bearerToken() ?: $r->ip()));
-RateLimiter::for('recall-settings', fn(Request $r) => Limit::perMinute(30)->by($r->bearerToken() ?: $r->ip()));
-
 // Public license activation/validation — no auth, rate-limited by IP
-RateLimiter::for('license-act', fn(Request $r) => Limit::perMinute(10)->by($r->ip()));
 Route::middleware(['throttle:api-global', 'throttle:license-act'])->group(function () {
     Route::post('/v1/licenses/activate', [\App\Http\Controllers\Api\LicenseActivationController::class, 'activate']);
     Route::post('/v1/licenses/validate', [\App\Http\Controllers\Api\LicenseActivationController::class, 'validate']);
@@ -49,13 +32,11 @@ Route::middleware(['throttle:api-global', 'throttle:license-act'])->group(functi
 // an auth failure is one of the errors worth reporting, so this can't
 // require the thing that might be broken. Rate-limited by IP like the
 // other unauth routes above.
-RateLimiter::for('error-reports', fn(Request $r) => Limit::perMinute(10)->by($r->ip()));
 Route::middleware(['throttle:api-global', 'throttle:error-reports'])->group(function () {
     Route::post('/v1/reports', \App\Http\Controllers\Api\ErrorReportController::class);
 });
 
 // CLI token — auth via CLI token (profiles, triage push/share/collisions, schedule)
-RateLimiter::for('profiles', fn(Request $r) => Limit::perMinute(30)->by($r->bearerToken() ?: $r->ip()));
 Route::middleware(['throttle:api-global', 'auth.cli'])->group(function () {
     Route::get('/v1/profiles', \App\Http\Controllers\Api\ProfileSyncController::class)
         ->middleware('throttle:profiles')
@@ -123,14 +104,6 @@ Route::middleware(['throttle:api-global', 'auth.cli', 'license.tier:pro'])->grou
 });
 
 // Public API for third-party integrations (per-integrator API keys, see ApiKey).
-// Quota is per key, not per IP, and scales with the owner's tier.
-RateLimiter::for('public-api', function (Request $r) {
-    $key  = $r->attributes->get('api_key');
-    $user = $key?->user;
-
-    return Limit::perMinute($user?->is_owner || $user?->tier === 'team' ? 120 : 60)
-        ->by('public-api:' . ($key?->id ?? $r->ip()));
-});
 
 // The contract itself is public so integrators can read it before owning a key.
 Route::get('/v1/public/openapi.json', \App\Http\Controllers\Api\PublicApi\OpenApiController::class)

@@ -58,11 +58,12 @@ RUN { \
     echo 'opcache.fast_shutdown=1'; \
 } > /usr/local/etc/php/conf.d/opcache.ini
 
-# Storage and bootstrap/cache must be writable; everything else read-only is fine
+# Storage, bootstrap/cache and the deploy-rendered landing page must be writable
 RUN mkdir -p storage/logs storage/framework/cache storage/framework/sessions \
              storage/framework/views bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
-    && chmod -R 775 storage bootstrap/cache
+    && chmod -R 775 storage bootstrap/cache \
+    && chown www-data:www-data public/landing.html
 
 # Drop privileges — PHP-FPM runs as www-data
 USER www-data

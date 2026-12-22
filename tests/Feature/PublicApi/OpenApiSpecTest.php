@@ -68,6 +68,16 @@ class OpenApiSpecTest extends TestCase
         }
     }
 
+    public function test_spec_documents_the_webhook_test_event(): void
+    {
+        $spec      = $this->spec();
+        $operation = $spec['webhooks']['webhook.test']['post'] ?? null;
+
+        $this->assertNotNull($operation, 'webhooks.webhook.test.post is missing');
+        $this->assertSame('#/components/schemas/WebhookTestEvent', $operation['requestBody']['content']['application/json']['schema']['$ref']);
+        $this->assertSame(['endpoint_id'], array_keys($spec['components']['schemas']['WebhookTestEvent']['properties']['data']['properties']));
+    }
+
     public function test_spec_documents_the_triage_pushed_webhook_and_its_signature_headers(): void
     {
         $spec      = $this->spec();

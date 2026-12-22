@@ -2,8 +2,8 @@
 
 namespace App\Jobs;
 
-use App\Models\ApiKey;
 use App\Models\WebhookEndpoint;
+use App\Services\WebhookFailureReason;
 use App\Services\WebhookSender;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -43,18 +43,24 @@ class DeliverWebhookJob implements ShouldQueue
     {
         $endpoint = WebhookEndpoint::with('user')->find($this->endpointId);
 
-        if (! $endpoint || $endpoint->disabled_at || ! $this->ownerEntitled($endpoint)) {
+        if (! $endpoint || $endpoint->disabled_at || ! $endpoint->ownerEntitled()) {
             return;
         }
 
         try {
             $response = $sender->send($endpoint->url, $endpoint->secret, $this->event, $this->deliveryId, $this->data);
-        } catch (InvalidArgumentException $e) {
+        } catch (Throwable $e) {
+            $endpoint->recordAttemptFailure(WebhookFailureReason::fromThrowable($e));
+
             // Throw, not fail fast: a transient DNS miss must retry, and only exhausted attempts charge the endpoint.
-            throw new RuntimeException("Webhook endpoint {$endpoint->id} refused: {$e->getMessage()}", 0, $e);
+            throw $e instanceof InvalidArgumentException
+                ? new RuntimeException("Webhook endpoint {$endpoint->id} refused: {$e->getMessage()}", 0, $e)
+                : $e;
         }
 
         if (! $response->successful()) {
+            $endpoint->recordAttemptFailure(WebhookFailureReason::fromStatus($response->status()));
+
             throw new RuntimeException("Webhook endpoint {$endpoint->id} answered {$response->status()}.");
         }
 
@@ -64,12 +70,5 @@ class DeliverWebhookJob implements ShouldQueue
     public function failed(Throwable $e): void
     {
         WebhookEndpoint::find($this->endpointId)?->recordFailure();
-    }
-
-    private function ownerEntitled(WebhookEndpoint $endpoint): bool
-    {
-        $user = $endpoint->user;
-
-        return $user && ! $user->suspended_at && ApiKey::entitles($user);
     }
 }

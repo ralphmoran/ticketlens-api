@@ -33,9 +33,12 @@ Register up to 5 HTTPS endpoints in Console under Settings > API Keys > Webhooks
 | Event | Sent when |
 |-------|-----------|
 | `triage.pushed` | The CLI pushes a triage snapshot |
+| `webhook.test` | You press **Send test event** on an active endpoint |
 
 - Registration handshake: before saving a URL we POST a signed `webhook.verify` event. Answer 2xx with JSON `{"challenge": "<data.challenge>"}` or the URL is rejected.
 - Disabled endpoints (10 failed deliveries) can be re-enabled in Console.
+- The endpoint list shows why the last delivery attempt failed: HTTP status or error type only.
+- A test event carries `endpoint_id` only, is never retried, and changes no delivery counters.
 - Payload is metadata only: `snapshot_id`, `profile`, `ticket_count`, `captured_at`. Fetch tickets with `GET /v1/public/triage/snapshots` (`triage:read`).
 - Headers: `TicketLens-Signature` (`sha256=` + HMAC-SHA256 of `{timestamp}.{raw body}`), `TicketLens-Timestamp`, `TicketLens-Event`, `TicketLens-Delivery`.
 - Reject deliveries whose timestamp is older than 5 minutes. Deduplicate on `TicketLens-Delivery`; retries reuse it.
@@ -51,6 +54,9 @@ Register up to 5 HTTPS endpoints in Console under Settings > API Keys > Webhooks
 - Announcements go in the changelog below. Deprecated responses will carry a `Deprecation` header.
 
 ## Changelog
+
+### 2026-12-21: webhook test event
+- Added the `webhook.test` event and the last failure reason in Console.
 
 ### 2026-10-25: webhooks
 - Added the `triage.pushed` webhook, the `webhook.verify` registration handshake, and Console endpoint management.

@@ -6,7 +6,7 @@ import { formatDate } from '@/composables/useDateFormat'
 import { useConfirm } from '@/composables/useConfirm'
 
 const props = defineProps({
-    // [{ id, url, failure_count, last_delivered_at, disabled_at, created_at }]
+    // [{ id, url, failure_count, last_failure, last_delivered_at, disabled_at, created_at }]
     webhooks:    { type: Array,   required: true },
     maxWebhooks: { type: Number,  required: true },
     canCreate:   { type: Boolean, required: true },
@@ -38,6 +38,18 @@ async function deleteWebhook(webhook) {
 function enableWebhook(webhook) {
     router.post(`/console/webhooks/${webhook.id}/enable`, {}, { preserveScroll: true })
 }
+
+const testingId = ref(null)
+
+function sendTest(webhook) {
+    router.post(`/console/webhooks/${webhook.id}/test`, {}, {
+        preserveScroll: true,
+        onStart:  () => { testingId.value = webhook.id },
+        onFinish: () => { testingId.value = null },
+    })
+}
+
+const testResult = computed(() => page.props.flash?.webhook_test_result)
 
 const copied = ref(false)
 
@@ -107,20 +119,37 @@ async function copySecret() {
         <p v-if="page.props.errors?.enable" class="tl-error tl-card-gap">{{ page.props.errors.enable }}</p>
 
         <ul v-if="webhooks.length" class="tl-stack--sm tl-card-gap">
-            <li v-for="webhook in webhooks" :key="webhook.id" class="tl-row tl-row--between">
-                <div>
-                    <code class="tl-mono--xs">{{ webhook.url }}</code>
+            <li v-for="webhook in webhooks" :key="webhook.id" class="tl-row tl-row--between tl-row--wrap">
+                <div class="min-w-0">
+                    <code class="tl-mono--xs break-all">{{ webhook.url }}</code>
                     <p class="tl-hint">
                         {{ webhook.last_delivered_at ? `Last delivered ${formatDate(webhook.last_delivered_at)}` : 'Never delivered' }}
                         <span v-if="webhook.failure_count"> · {{ webhook.failure_count }} failed</span>
                     </p>
+                    <p v-if="webhook.last_failure" class="tl-hint">Last failure: {{ webhook.last_failure }}</p>
+                    <p
+                        v-if="testResult?.id === webhook.id"
+                        role="status"
+                        :class="testResult.ok ? 'tl-feedback tl-feedback--success' : 'tl-error'"
+                    >
+                        {{ testResult.message }}
+                    </p>
                 </div>
-                <div class="tl-row">
+                <div class="tl-row tl-row--wrap">
                     <span class="tl-badge" :class="webhook.disabled_at ? 'tl-badge--neutral' : 'tl-badge--success'">
                         {{ webhook.disabled_at ? 'Disabled' : 'Active' }}
                     </span>
                     <button v-if="webhook.disabled_at" type="button" class="tl-btn tl-btn--secondary tl-nowrap" @click="enableWebhook(webhook)">
                         Re-enable
+                    </button>
+                    <button
+                        v-if="canCreate && !webhook.disabled_at"
+                        type="button"
+                        class="tl-btn tl-btn--secondary tl-nowrap"
+                        :disabled="testingId !== null"
+                        @click="sendTest(webhook)"
+                    >
+                        {{ testingId === webhook.id ? 'Sending…' : 'Send test event' }}
                     </button>
                     <button type="button" class="tl-btn tl-btn--danger-outline" @click="deleteWebhook(webhook)">
                         <TlIcon name="trash" class="tl-ic tl-ic--xs" />

@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Models\User;
 use Database\Seeders\FeatureSeeder;
 use Illuminate\Support\Facades\Log;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -270,5 +271,52 @@ class WebhookTest extends TestCase
         $fresh = $owner->fresh();
         $this->assertSame('owner', $fresh->tier);
         $this->assertSame(0, $fresh->permissions);
+    }
+
+    // --- Team-manager bits follow the subscription tier ---
+
+    private function teamGroupOwner(): User
+    {
+        $user = User::factory()->create(['tier' => 'team', 'permissions' => Permission::team() | Permission::teamManagerMask()]);
+        \App\Models\Group::createForOwner($user);
+
+        return $user;
+    }
+
+    private function sendSubscriptionEvent(User $user, string $event, string $product = ''): void
+    {
+        $this->postSigned([
+            'meta' => ['event_name' => $event, 'custom_data' => ['user_id' => $user->id]],
+            'data' => ['attributes' => ['user_email' => $user->email, 'product_name' => $product, 'identifier' => 'key-1']],
+        ])->assertOk();
+    }
+
+    public static function endingEvents(): array
+    {
+        return [
+            'cancelled'         => ['subscription_cancelled', ''],
+            'expired'           => ['subscription_expired', ''],
+            'moved down a tier' => ['subscription_updated', 'TicketLens Pro'],
+        ];
+    }
+
+    #[DataProvider('endingEvents')]
+    public function test_leaving_the_team_tier_removes_manager_bits(string $event, string $product): void
+    {
+        $user = $this->teamGroupOwner();
+
+        $this->sendSubscriptionEvent($user, $event, $product);
+
+        $this->assertSame(0, $user->fresh()->permissions & Permission::teamManagerMask());
+    }
+
+    public function test_resubscribing_to_team_restores_manager_bits_to_the_group_owner(): void
+    {
+        $user = $this->teamGroupOwner();
+
+        $this->sendSubscriptionEvent($user, 'subscription_cancelled');
+        $this->sendSubscriptionEvent($user, 'subscription_created', 'TicketLens Team');
+
+        $this->assertSame(Permission::teamManagerMask(), $user->fresh()->permissions & Permission::teamManagerMask());
     }
 }

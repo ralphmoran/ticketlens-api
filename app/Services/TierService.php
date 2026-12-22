@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 class TierService
 {
+    /** Only these tiers carry team-manager bits on users.permissions. */
+    private const MANAGER_TIERS = ['team', 'enterprise'];
+
     /**
      * Compute the permissions bitmask for a tier from the tier_features table.
      */
@@ -21,7 +24,8 @@ class TierService
                 ->where('tier_features.tier', $tier)
                 ->pluck('features.bit_value');
 
-            return $bits->reduce(fn (int $carry, int $bit) => $carry | $bit, 0);
+            // Manager bits come from group ownership, never from a tier's feature rows.
+            return $bits->reduce(fn (int $carry, int $bit) => $carry | $bit, 0) & ~Permission::teamManagerMask();
         });
     }
 
@@ -45,10 +49,9 @@ class TierService
      * Owner accounts are skipped: their permissions are granted by `is_owner=true`
      * (god mode in PermissionService) and must never be coupled to tier mutations.
      *
-     * Group owners additionally get teamManagerMask() OR'd in — rank-and-file
-     * seats on the same tier don't get these (Permission::teamManagerMask() doc).
-     * This runs on every call so re-syncing (e.g. after a tier_features change)
-     * never silently drops manager bits a group owner already earned.
+     * Group owners on a manager tier additionally get teamManagerMask() OR'd in;
+     * rank-and-file seats don't. Lower-tier group owners rely on feature grants,
+     * so their access ends with the grant.
      */
     public function syncUser(User $user): void
     {
@@ -60,7 +63,7 @@ class TierService
             $permissions = $this->permissionsForTier($user->tier);
 
             if ($user->ownedGroup()->exists()) {
-                $permissions |= Permission::teamManagerMask();
+                $permissions |= $this->managerMask($user->tier);
             }
 
             $user->permissions = $permissions;
@@ -72,9 +75,8 @@ class TierService
      * Bulk-sync all users on a given tier after the tier's feature set changes.
      * Owner rows are excluded — see syncUser().
      *
-     * Split into two updates so group owners keep teamManagerMask() — a single
-     * flat UPDATE would silently strip manager bits from every team-tier group
-     * owner whenever an owner edits that tier's feature bundle in the Owner Panel.
+     * Split into two updates so group owners on a manager tier keep their bits —
+     * a single flat UPDATE would strip them whenever an owner edits that tier.
      */
     public function syncAllForTier(string $tier): void
     {
@@ -82,7 +84,7 @@ class TierService
         // change, so the cached bitmask must not be used.
         Cache::forget(self::cacheKey($tier));
         $permissions       = $this->permissionsForTier($tier);
-        $managerPermissions = $permissions | Permission::teamManagerMask();
+        $managerPermissions = $permissions | $this->managerMask($tier);
 
         DB::transaction(function () use ($tier, $permissions, $managerPermissions): void {
             User::where('tier', $tier)
@@ -95,5 +97,11 @@ class TierService
                 ->whereHas('ownedGroup')
                 ->update(['permissions' => $managerPermissions]);
         });
+    }
+
+    /** Manager bits a group owner on this tier may hold. */
+    public function managerMask(string $tier): int
+    {
+        return in_array($tier, self::MANAGER_TIERS, true) ? Permission::teamManagerMask() : 0;
     }
 }

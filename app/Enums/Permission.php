@@ -37,8 +37,8 @@ enum Permission: int
     public static function teamManagerMask(): int { return self::TeamManageMembers->value | self::TeamManageSeats->value; }                                                         // 384
     /** Team-lead bit — assigned by manager to elevate a member to lead (Team Health access). Not in any tier preset. */
     public static function teamLeadMask(): int { return self::TeamViewHealth->value; }                                                                                              // 1024
-    /** @deprecated use teamManagerMask() — kept for LemonSqueezyWebhookController preservation on tier change */
-    public static function adminMask(): int  { return self::teamManagerMask(); }                                                                                                    // 384
+    /** Bits that belong to a person's team role, never to a tier's feature set. */
+    public static function teamRoleMask(): int { return self::teamManagerMask() | self::teamLeadMask(); }                                                          // 1408
 
     public function label(): string
     {

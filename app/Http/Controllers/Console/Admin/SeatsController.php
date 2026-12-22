@@ -20,10 +20,7 @@ class SeatsController extends Controller
             return redirect('/console/owner/licenses');
         }
 
-        $license = License::where('user_id', $manager->id)
-            ->where('status', 'active')
-            ->latest()
-            ->first();
+        $license = License::seatLicenseFor($manager);
 
         $seatsUsed = $group->members()->count();
 

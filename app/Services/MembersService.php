@@ -32,21 +32,14 @@ class MembersService
     public function invite(User $manager, string $email, ?string $name = null): User
     {
         $group   = $manager->ownedGroup;
-        // A manager can hold two active licenses at once: a real paid license
-        // (Free/Pro always seats=1) and a Team-Access addon license (seats>=2).
-        // The addon always has the higher seat count, so ordering by seats
-        // descending deterministically picks it over "whichever is newest".
-        $license = License::where('user_id', $manager->id)
-            ->where('status', 'active')
-            ->orderByDesc('seats')
-            ->firstOrFail();
+        $seats   = License::seatLicenseFor($manager)?->seats ?? 0;
 
-        return DB::transaction(function () use ($manager, $group, $email, $name, $license) {
+        return DB::transaction(function () use ($manager, $group, $email, $name, $seats) {
             // Re-count inside the transaction with a lock so two concurrent invites
             // cannot both pass the seat check and both be inserted (TOCTOU fix).
             $seatsUsed = $group->members()->lockForUpdate()->count();
-            if ($seatsUsed >= $license->seats) {
-                throw new SeatLimitReached($license->seats);
+            if ($seatsUsed >= $seats) {
+                throw new SeatLimitReached($seats);
             }
             // Idempotent — if the user already exists, just attach to the group if not already a member.
             $user = User::where('email', $email)->first();

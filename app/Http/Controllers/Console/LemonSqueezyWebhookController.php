@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Console;
 
-use App\Enums\Permission;
 use App\Models\License;
 use App\Models\User;
 use App\Services\TierService;
@@ -103,11 +102,8 @@ class LemonSqueezyWebhookController
             return;
         }
 
-        $newPermissions = ($user->permissions & Permission::adminMask()) | $this->tiers->permissionsForTier($tierConfig['tier']);
-
-        $user->tier        = $tierConfig['tier'];
-        $user->permissions = $newPermissions;
-        $user->save();
+        $user->tier = $tierConfig['tier'];
+        $this->tiers->syncUser($user);
 
         $rawKey = $data['data']['attributes']['identifier'] ?? null;
         if ($rawKey) {
@@ -131,11 +127,8 @@ class LemonSqueezyWebhookController
             return;
         }
 
-        $newPermissions = ($user->permissions & Permission::adminMask()) | $this->tiers->permissionsForTier('free');
-
-        $user->tier        = 'free';
-        $user->permissions = $newPermissions;
-        $user->save();
+        $user->tier = 'free';
+        $this->tiers->syncUser($user);
 
         License::where('user_id', $user->id)->update(['status' => 'cancelled']);
     }

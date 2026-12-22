@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Feature;
 use App\Services\AuditService;
@@ -23,7 +24,10 @@ class TierController extends Controller
 
     public function index(): Response
     {
-        $features = Feature::orderBy('sort_order')->get();
+        $features = Feature::orderBy('sort_order')
+            ->get()
+            ->reject(fn (Feature $feature) => $this->isTeamRole($feature))
+            ->values();
 
         $matrix = collect(self::VALID_TIERS)->mapWithKeys(function (string $tier) {
             $featureIds = DB::table('tier_features')
@@ -50,6 +54,12 @@ class TierController extends Controller
         $validated = $request->validate([
             'feature_id' => ['required', 'integer', 'exists:features,id'],
         ]);
+
+        abort_if(
+            $this->isTeamRole(Feature::findOrFail($validated['feature_id'])),
+            422,
+            'Team role features are assigned per person, not per tier.',
+        );
 
         DB::table('tier_features')->insertOrIgnore([
             'tier'       => $tier,
@@ -85,5 +95,10 @@ class TierController extends Controller
         ]);
 
         return back();
+    }
+
+    private function isTeamRole(Feature $feature): bool
+    {
+        return ($feature->bit_value & Permission::teamRoleMask()) !== 0;
     }
 }

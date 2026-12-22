@@ -40,6 +40,7 @@ App runs at **http://localhost**. Mailpit (email preview) at **http://localhost:
 ## Test accounts
 
 All passwords: `password`. Login at `/console/login`.
+`DevSeeder` creates these only when `APP_ENV` is `local` or `testing`.
 
 | Email | Tier | `is_owner` | Owns group? | Sidebar shows |
 |-------|------|:----------:|:-----------:|---------------|
@@ -47,7 +48,7 @@ All passwords: `password`. Login at `/console/login`.
 | `pro@test.local` | pro | false | no | Overview + Workflow (no Export) + Admin > Brief Templates |
 | `team-member@test.local` | team | false | no (seat under manager) | Overview + Workflow + Team + Admin > Recall, Brief Templates |
 | `team-manager@test.local` | team | false | yes | Overview + Workflow + Team + Admin |
-| `owner@test.local` | team | true | yes | Everything + Owner |
+| `owner@test.local` | owner | true | no | Everything + Owner |
 
 `tier`, team-manager role (group ownership), and platform-owner role (`is_owner`) are independent — each axis gates a different slice of the UI.
 

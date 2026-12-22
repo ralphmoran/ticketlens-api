@@ -95,7 +95,7 @@ class OwnerProtectionTest extends TestCase
     #[DataProvider('unsafeProductionCredentials')]
     public function test_production_seeding_refuses_default_or_empty_credentials(string $email, string $password): void
     {
-        $this->app->detectEnvironment(fn () => 'production');
+        config(['app.env' => 'production']);
         config(['owner.email' => $email, 'owner.password' => $password]);
 
         try {
@@ -111,7 +111,7 @@ class OwnerProtectionTest extends TestCase
     public function test_a_refusal_never_carries_the_password_in_its_trace(): void
     {
         $previous = ini_set('zend.exception_ignore_args', '0');
-        $this->app->detectEnvironment(fn () => 'production');
+        config(['app.env' => 'production']);
         config(['owner.email' => '', 'owner.password' => 'Zq9-private']);
 
         try {
@@ -128,7 +128,7 @@ class OwnerProtectionTest extends TestCase
     public function test_production_seeding_refuses_whatever_the_config_defaults_are(): void
     {
         $defaults = require config_path('owner.php');
-        $this->app->detectEnvironment(fn () => 'production');
+        config(['app.env' => 'production']);
 
         foreach ([['owner.email', $defaults['email']], ['owner.password', $defaults['password']]] as [$key, $default]) {
             config(['owner.email' => 'boss@example.com', 'owner.password' => 'a-long-secret', $key => $default]);
@@ -144,7 +144,7 @@ class OwnerProtectionTest extends TestCase
 
     public function test_production_seeding_accepts_real_credentials(): void
     {
-        $this->app->detectEnvironment(fn () => 'production');
+        config(['app.env' => 'production']);
         config(['owner.email' => 'boss@example.com', 'owner.password' => 'a-long-secret']);
 
         $this->artisan('db:seed', ['--class' => 'OwnerRecoverySeeder', '--force' => true])->run();

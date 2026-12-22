@@ -24,7 +24,7 @@ use Illuminate\Database\Seeder;
  * | team-manager@test.local   | team  |  false   | yes         | Overview + Workflow + Team + Admin             |
  * | owner@test.local          | owner |  true    | no          | Everything + Owner (god mode via is_owner)     |
  *
- * Run: php artisan db:seed --class=DevSeeder
+ * Run: php artisan db:seed --class=DevSeeder (local and testing only)
  * Idempotent — safe to run multiple times.
  */
 class DevSeeder extends Seeder
@@ -33,6 +33,8 @@ class DevSeeder extends Seeder
 
     public function run(): void
     {
+        LocalOnly::assertAllowed();
+
         // Reference data must exist before users are wired up — the Owner
         // panel's Tiers & Features and Clients > Show pages both render
         // empty if `features` / `tier_features` are not populated.

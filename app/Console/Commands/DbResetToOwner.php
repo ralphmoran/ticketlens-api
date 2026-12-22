@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use Database\Seeders\LocalOnly;
 use Database\Seeders\OwnerRecoverySeeder;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Console\Command;
@@ -14,14 +15,14 @@ use Illuminate\Support\Facades\DB;
  * Recreates system brief templates with defaults; Owner edits to them are lost.
  * Clears everything else in FK-safe order with checks disabled.
  *
- * Blocked on APP_ENV=production. Requires --force or interactive confirmation.
+ * Runs only when APP_ENV is local or testing. Requires --force or interactive confirmation.
  *
  * Usage: php artisan db:reset-to-owner [--force]
  */
 class DbResetToOwner extends Command
 {
     protected $signature   = 'db:reset-to-owner {--force : Skip confirmation prompt}';
-    protected $description = 'Reset DB to owner-only state for testing (local/staging only)';
+    protected $description = 'Reset DB to owner-only state for testing (local and testing only)';
 
     // Truncated in this order — children before parents — with FK checks disabled.
     private const TRUNCATE = [
@@ -55,8 +56,8 @@ class DbResetToOwner extends Command
 
     public function handle(): int
     {
-        if (config('app.env') === 'production') {
-            $this->error('This command is not available in production.');
+        if (! LocalOnly::allowed()) {
+            $this->error('This command runs only in local and testing environments.');
 
             return self::FAILURE;
         }

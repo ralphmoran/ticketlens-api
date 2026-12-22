@@ -21,6 +21,8 @@ class SimulateAccountsSeeder extends Seeder
 
     public function run(): void
     {
+        LocalOnly::assertAllowed();
+
         $groqRaw = $this->readGroqRaw();
 
         [$freeUsers, $proUsers, $members, $managers] = $this->createUsers();

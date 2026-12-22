@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Permission;
+use App\Models\License;
 use App\Models\User;
 use App\Models\UserFeatureGrant;
 use Illuminate\Support\Collection;
@@ -44,7 +45,7 @@ class PermissionService
             ->pluck('features.bit_value')
             ->reduce(fn (int $carry, int $bit) => $carry | $bit, 0);
 
-        return $user->permissions | $groupPermissions | $grantPermissions;
+        return $this->ownPermissions($user) | $groupPermissions | $grantPermissions;
     }
 
     /**
@@ -67,7 +68,32 @@ class PermissionService
             0,
         );
 
-        return $user->permissions | $groupPermissions | $grantPermissions;
+        return $this->ownPermissions($user) | $groupPermissions | $grantPermissions;
+    }
+
+    /** The account's own bits, without a lead role that nothing currently pays for. */
+    private function ownPermissions(User $user): int
+    {
+        $lead = Permission::teamLeadMask();
+        $own  = (int) $user->permissions; // null on a freshly built model
+
+        if (($own & $lead) === 0 || $this->leadIsCovered($user)) {
+            return $own;
+        }
+
+        return $own & ~$lead;
+    }
+
+    /** A lead needs a plan of their own, or a manager who still has seats (Team Access). */
+    private function leadIsCovered(User $user): bool
+    {
+        if ($user->tier !== 'free') {
+            return true;
+        }
+
+        $manager = $user->groups->first()?->owner;
+
+        return $manager !== null && License::seatLicenseFor($manager) !== null;
     }
 
     public function can(User $user, int $permission): bool

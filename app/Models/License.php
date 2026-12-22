@@ -22,6 +22,12 @@ class License extends Model
               });
     }
 
+    /** Licenses that grant a plan. Team Access add-on rows carry seats only. */
+    public function scopePurchased(Builder $query): void
+    {
+        $query->where('granted_by_owner_as_addon', false);
+    }
+
     /**
      * The license that sets a manager's seat limit. A manager can hold a paid
      * license (Free/Pro: 1 seat) and a Team Access addon (2+) at once, so the

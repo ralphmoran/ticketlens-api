@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\ExpireLicensesJob;
 use App\Jobs\RevokeExpiredGrantsJob;
 use App\Jobs\SendSlackDigestJob;
 use App\Jobs\WarmNpmDownloadsCacheJob;
@@ -13,6 +14,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::job(RevokeExpiredGrantsJob::class)->hourly();
+Schedule::job(ExpireLicensesJob::class)->hourly();
 Schedule::job(WarmNpmDownloadsCacheJob::class)->hourly();
 
 // Dispatch once per minute — the job self-selects due schedules by timezone-aware day+time matching.

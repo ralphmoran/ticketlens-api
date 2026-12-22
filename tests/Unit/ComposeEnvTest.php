@@ -62,7 +62,7 @@ class ComposeEnvTest extends TestCase
     /** Only web requests read these. */
     private const HTTP_ONLY = [
         'APP_VERSION', 'ENTERPRISE_CONTACT_EMAIL', 'INERTIA_SSR_ENABLED',
-        'LEMON_SQUEEZY_WEBHOOK_SECRET', 'LICENSE_SIGNING_KID', 'LICENSE_SIGNING_SECRET_KEY',
+        'LICENSE_SIGNING_KID', 'LICENSE_SIGNING_SECRET_KEY',
     ];
 
     /** Reverb serves sockets: no mail, Slack, queued jobs or sessions. */

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Owner;
 use App\Http\Controllers\Controller;
 use App\Models\Group;
 use App\Models\User;
-use App\Services\AuditService;
+use App\Services\MembersService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -13,7 +13,7 @@ use Inertia\Response;
 
 class TeamController extends Controller
 {
-    public function __construct(private readonly AuditService $audit) {}
+    public function __construct(private readonly MembersService $members) {}
 
     public function index(): Response
     {
@@ -64,12 +64,9 @@ class TeamController extends Controller
     {
         abort_if($group->owner_id === $user->id, 422, 'Cannot remove the team owner from their own group.');
 
-        $group->users()->detach($user->id);
+        abort_unless($group->members()->where('users.id', $user->id)->exists(), 404);
 
-        $this->audit->logFromRequest($request, 'team.member_removed', $user, null, [
-            'group_id'   => $group->id,
-            'group_name' => $group->name,
-        ]);
+        $this->members->remove($request->user(), $group, $user, $request->ip());
 
         return redirect()->route('console.owner.teams.show', $group);
     }

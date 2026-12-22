@@ -200,4 +200,16 @@ class TierServiceTest extends TestCase
             'Bulk sync must not grant manager bits to rank-and-file members.',
         );
     }
+
+    public function test_both_sync_paths_keep_a_persons_lead_bit(): void
+    {
+        $lead = \App\Enums\Permission::teamLeadMask();
+        $user = \App\Models\User::factory()->create(['tier' => 'team', 'permissions' => $lead]);
+
+        $this->service->syncUser($user);
+        $this->assertSame($lead, $user->fresh()->permissions & $lead);
+
+        $this->service->syncAllForTier('team');
+        $this->assertSame($lead, $user->fresh()->permissions & $lead);
+    }
 }

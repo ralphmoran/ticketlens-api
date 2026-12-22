@@ -5,7 +5,6 @@ namespace Tests\Unit\Services;
 use App\Mail\LicenseIssuedMail;
 use App\Models\License;
 use App\Models\User;
-use App\Services\AuditService;
 use App\Services\LicenseIssuanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
@@ -23,7 +22,7 @@ class LicenseIssuanceServiceTest extends TestCase
     {
         parent::setUp();
         Mail::fake();
-        $this->service = new LicenseIssuanceService(new AuditService);
+        $this->service = app(LicenseIssuanceService::class);
         $this->owner   = User::factory()->create(['is_owner' => true]);
     }
 
@@ -118,9 +117,9 @@ class LicenseIssuanceServiceTest extends TestCase
         $this->assertCount(100, $seen);
     }
 
-    // --- Hash compatibility with webhook ---
+    // --- Stored key hash ---
 
-    public function test_hash_algorithm_matches_lemonsqueezy_webhook(): void
+    public function test_stores_the_sha256_of_the_raw_key(): void
     {
         $recipient = User::factory()->create();
 
@@ -351,60 +350,47 @@ class LicenseIssuanceServiceTest extends TestCase
         $this->assertSame(\App\Enums\Permission::pro(), $fresh->permissions);
     }
 
-    // --- syncUserTierToOwnLicenses with no license to exclude (team-seat removal path) ---
+    // --- reconcile: license and team state become tier and permissions ---
 
-    public function test_sync_user_tier_to_own_licenses_downgrades_to_free_with_no_licenses_of_their_own(): void
+    public function test_reconcile_downgrades_to_free_with_no_licenses_of_their_own(): void
     {
         // A team-invited member never holds their own License row for that seat —
         // the manager's license is what grants the group, not a personal license.
         $member = User::factory()->create(['tier' => 'team', 'permissions' => \App\Enums\Permission::team()]);
 
-        $this->service->syncUserTierToOwnLicenses($member);
+        $this->service->reconcile($member);
 
         $fresh = $member->fresh();
         $this->assertSame('free', $fresh->tier);
         $this->assertSame(\App\Enums\Permission::free(), $fresh->permissions);
     }
 
-    public function test_sync_user_tier_to_own_licenses_keeps_a_members_own_separate_active_license(): void
+    public function test_reconcile_keeps_a_members_own_separate_active_license(): void
     {
         // The member also happens to hold their own personal pro license, independent
-        // of the team seat being removed — that license must not be excluded.
+        // of their team — reconciling keeps it.
         $member = User::factory()->create(['tier' => 'team', 'permissions' => \App\Enums\Permission::team()]);
         $this->service->issue($this->owner, $member, 'pro', sendEmail: false);
 
-        $this->service->syncUserTierToOwnLicenses($member);
+        $this->service->reconcile($member);
 
         $fresh = $member->fresh();
         $this->assertSame('pro', $fresh->tier);
         $this->assertSame(\App\Enums\Permission::pro(), $fresh->permissions);
     }
 
-    // --- restoreTierOnReinvite (re-inviting a previously-known user back into a group) ---
-
-    public function test_restore_tier_on_reinvite_upgrades_a_free_member_to_the_groups_pro_preset(): void
+    private function joinTeamOf(User $member, string $managerTier): void
     {
-        // Simulates a member stripped to free by team-member removal, then re-invited
-        // by a manager whose group preset is 'pro' (no bootstrap/group side effects).
-        $member = User::factory()->create(['tier' => 'free', 'permissions' => \App\Enums\Permission::free()]);
-
-        $this->service->restoreTierOnReinvite($member, 'pro');
-
-        $fresh = $member->fresh();
-        $this->assertSame('pro', $fresh->tier);
-        $this->assertSame(\App\Enums\Permission::pro(), $fresh->permissions);
+        $manager = User::factory()->create(['tier' => $managerTier]);
+        \App\Models\Group::createForOwner($manager)->members()->attach($member->id);
     }
 
-    public function test_restore_tier_on_reinvite_upgrades_a_free_member_to_the_groups_team_preset_without_bootstrapping_ownership(): void
+    public function test_reconcile_gives_a_member_their_teams_tier_without_group_ownership(): void
     {
-        // A plain rank-and-file member re-inheriting the group's own team preset
-        // must never be bootstrapped into owning a group of their own — that
-        // bootstrap path is reserved for a user's OWN separately-held license
-        // (see the next test). Getting this wrong would make every re-invited
-        // team member a group owner in their own right.
-        $member = User::factory()->create(['tier' => 'free', 'permissions' => \App\Enums\Permission::free()]);
+        $member = User::factory()->create(['tier' => 'free']);
+        $this->joinTeamOf($member, 'team');
 
-        $this->service->restoreTierOnReinvite($member, 'team');
+        $this->service->reconcile($member);
 
         $fresh = $member->fresh();
         $this->assertSame('team', $fresh->tier);
@@ -412,19 +398,15 @@ class LicenseIssuanceServiceTest extends TestCase
         $this->assertNull($fresh->ownedGroup);
     }
 
-    public function test_restore_tier_on_reinvite_does_not_downgrade_a_members_own_higher_license(): void
+    public function test_reconcile_never_drops_a_members_own_higher_license(): void
     {
-        // The member independently holds their own active 'team' license, higher
-        // priority than the 'pro' group preset the re-inviting manager offers —
-        // re-invite must never take away entitlement the member separately paid for.
-        $member = User::factory()->create(['tier' => 'team', 'permissions' => \App\Enums\Permission::team()]);
-        $this->service->issue($this->owner, $member, 'team', sendEmail: false);
+        $member = User::factory()->create(['tier' => 'free']);
+        $this->service->issue($this->owner, $member, 'enterprise', sendEmail: false);
+        $member->ownedGroup()->first()->delete();
+        $this->joinTeamOf($member, 'pro');
 
-        $this->service->restoreTierOnReinvite($member, 'pro');
+        $this->service->reconcile($member);
 
-        $fresh = $member->fresh();
-        $this->assertSame('team', $fresh->tier);
-        $this->assertSame(\App\Enums\Permission::team(), $fresh->permissions & \App\Enums\Permission::team());
-        $this->assertNotNull($fresh->ownedGroup, 'a members own team-tier license bootstraps them a group, same as syncUserTierToOwnLicenses already grants on removal');
+        $this->assertSame('enterprise', $member->fresh()->tier);
     }
 }

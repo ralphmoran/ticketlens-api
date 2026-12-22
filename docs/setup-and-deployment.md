@@ -228,7 +228,7 @@ Services in `docker-compose.prod.yml`: `app` (php-fpm, port 9000), `nginx` (80/4
 
 The app image is built on `php:8.5.12-fpm-alpine`, matching `composer.json`. The Composer stage uses `php:8.5.12-cli-alpine` plus the Composer binary, and `.dockerignore` keeps the host `vendor/`, `bootstrap/cache/*.php` and `storage/logs` out of the image. `public/build/` comes from the host, so `deploy.sh` stops without it. nginx serves the host `public/` directory read-only; keep stray files out of it.
 
-The `app` container runs `landing:build` on every start, and `deploy.sh` runs it again. Set `ENTERPRISE_CONTACT_EMAIL`, `LEMON_SQUEEZY_WEBHOOK_SECRET` and the optional `SLACK_*` values in `.env`; `docker-compose.prod.yml` passes them to the `app` container.
+The `app` container runs `landing:build` on every start, and `deploy.sh` runs it again. Set `ENTERPRISE_CONTACT_EMAIL` and the optional `SLACK_*` values in `.env`; `docker-compose.prod.yml` passes them to the `app` container.
 
 #### License signing
 
@@ -360,7 +360,7 @@ server {
 
 `ANTHROPIC_API_KEY`, `GROQ_API_KEY` and `LEMONSQUEEZY_API_KEY` appear in `config/services.php` or older docs but are not read by application code. AI provider keys are stored per user through the Console.
 
-> **LemonSqueezy webhook secret.** `POST /webhooks/lemonsqueezy` is verified against `config('services.lemonsqueezy.signing_secret')`, which reads `LEMON_SQUEEZY_WEBHOOK_SECRET`. Set it in production; an unset secret rejects every webhook with 403. The `X-Signature` header is LemonSqueezy's bare hex HMAC-SHA256 digest (a `sha256=` prefix is also accepted). `docker-compose.prod.yml` aborts when `LEMON_SQUEEZY_WEBHOOK_SECRET` or `ENTERPRISE_CONTACT_EMAIL` is unset.
+> `docker-compose.prod.yml` aborts when `ENTERPRISE_CONTACT_EMAIL` is unset.
 
 ---
 

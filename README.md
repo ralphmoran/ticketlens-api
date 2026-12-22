@@ -132,7 +132,7 @@ POST /console/owner/impersonate/{user}   Start impersonating a user (owner only)
 DELETE /console/impersonate              Stop impersonating
 ```
 
-Other non-`/console` web routes: `GET /s/{token}` (shared triage page), `POST /webhooks/lemonsqueezy` (HMAC-signed, CSRF-exempt), Reverb auth at `/broadcasting/auth`.
+Other non-`/console` web routes: `GET /s/{token}` (shared triage page), Reverb auth at `/broadcasting/auth`.
 
 #### Live updates and session handling
 

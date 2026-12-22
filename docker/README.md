@@ -11,7 +11,7 @@ Console and the static landing page.
 | `http://ticketlens.test/`         | landing page (Laravel, `public/landing.html`) |
 | `http://ticketlens.test/console/*`| Laravel Console (`laravel.test:80`)        |
 | `http://ticketlens.test/@vite/`, `/resources/`, `/node_modules/` | Vite dev server (`laravel.test:5173`) |
-| `http://api.ticketlens.test/v1/*`, `/webhooks/*`, `/up` | Laravel API |
+| `http://api.ticketlens.test/v1/*`, `/up` | Laravel API |
 | `http://api.ticketlens.test/`     | redirect to `http://ticketlens.test/` |
 | `http://ticketlens.test/app/` | Reverb WebSocket server (`reverb:8080`) |
 | `http://ticketlens.test/broadcasting/`, `/build/`, `/js/`, `/storage/` | Laravel |

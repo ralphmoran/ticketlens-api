@@ -26,7 +26,7 @@ description: "Production-ready walkthrough covering CLI installation, backend se
 | Tool           | Min Version | Where used              |
 |----------------|-------------|-------------------------|
 | Node.js        | 18          | CLI only (20+ for CI)   |
-| PHP            | 8.4         | Backend only (CI runs 8.4; Sail image is 8.5) |
+| PHP            | 8.5         | Backend only (CI and Sail run 8.5) |
 | Composer       | 2.x         | Backend only            |
 | Docker Desktop | Latest      | Required for Sail       |
 
@@ -212,7 +212,7 @@ The route list shows every `/v1/*` endpoint (27 at time of writing); see [API Ro
 
 ### Server requirements
 
-- PHP 8.4+ with extensions: `pdo_mysql`, `redis`, `bcmath`, `mbstring`, `xml`
+- PHP 8.5+ with extensions: `pdo_mysql`, `redis`, `bcmath`, `mbstring`, `xml`
 - MySQL 8.4 (the schema uses `BEFORE DELETE` triggers, see the trade-off note below)
 - Redis 6+
 - Queue worker, Reverb server and a scheduler (`schedule:run` every minute)
@@ -220,13 +220,15 @@ The route list shows every `/v1/*` endpoint (27 at time of writing); see [API Ro
 
 ### Deployment (Docker, the repo's path)
 
-`docker-compose.prod.yml` + `scripts/deploy.sh` is the supported production path. Copy `.env.production.example` to `.env`, fill in the `<REQUIRED>` values, then run `./scripts/deploy.sh`. It pulls `main`, rebuilds the `app` image, starts `docker compose up -d`, runs `migrate --force`, `config:cache`, `route:cache`, then `scripts/healthcheck.sh`.
+`docker-compose.prod.yml` + `scripts/deploy.sh` is the supported production path. Copy `.env.production.example` to `.env`, fill in the `<REQUIRED>` values. Then run `git pull`, `npm ci && npm run build -- --emptyOutDir=false`, and `./scripts/deploy.sh`, in that order. Keeping old hashed assets avoids broken pages mid-deploy. The script pulls `main`, rebuilds the `app` image, runs `up -d --wait`, restarts nginx, then runs `migrate --force`, `landing:build`, `config:cache`, `route:cache` and `scripts/healthcheck.sh` against `APP_URL`.
+
+Pulling first also matters for older checkouts: the old script would finish the run. `REDIS_PASSWORD` must not be empty.
 
 Services in `docker-compose.prod.yml`: `app` (php-fpm, port 9000), `nginx` (80/443, proxies `/app/` to Reverb), `reverb` (WebSocket server, port 8080), `queue` (`queue:work --sleep=3 --tries=3 --backoff=5`, no `--timeout`), `scheduler` (`schedule:work`, runs `RevokeExpiredGrantsJob`, `WarmNpmDownloadsCacheJob`, `SendSlackDigestJob`), `mysql` (8.4), `redis` (7, password required).
 
-The app image is built on `php:8.4-fpm-alpine`, matching `composer.json` (PHP ^8.4). The Composer stage uses `php:8.4-cli-alpine` plus the Composer binary, and `.dockerignore` keeps the host `vendor/`, `bootstrap/cache/*.php` and `storage/logs` out of the image. `public/build/` is still copied from the host, so run `npm run build` before deploying.
+The app image is built on `php:8.5.12-fpm-alpine`, matching `composer.json`. The Composer stage uses `php:8.5.12-cli-alpine` plus the Composer binary, and `.dockerignore` keeps the host `vendor/`, `bootstrap/cache/*.php` and `storage/logs` out of the image. `public/build/` comes from the host, so `deploy.sh` stops without it. nginx serves the host `public/` directory read-only; keep stray files out of it.
 
-`deploy.sh` also runs `php artisan landing:build`. Set `ENTERPRISE_CONTACT_EMAIL`, `LEMON_SQUEEZY_WEBHOOK_SECRET` and the optional `SLACK_*` values in `.env`; `docker-compose.prod.yml` passes them to the `app` container.
+The `app` container runs `landing:build` on every start, and `deploy.sh` runs it again. Set `ENTERPRISE_CONTACT_EMAIL`, `LEMON_SQUEEZY_WEBHOOK_SECRET` and the optional `SLACK_*` values in `.env`; `docker-compose.prod.yml` passes them to the `app` container.
 
 ### Deployment checklist (bare metal alternative)
 
@@ -290,7 +292,7 @@ server {
     }
 
     location ~ \.php$ {
-        fastcgi_pass unix:/var/run/php/php8.4-fpm.sock;
+        fastcgi_pass unix:/var/run/php/php8.5-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;
     }
@@ -299,7 +301,7 @@ server {
 
 ### MySQL binary-log trigger permissions — accepted trade-off
 
-`docker/mysql/conf.d/triggers.cnf` sets `log_bin_trust_function_creators=1` instance-wide.
+`log_bin_trust_function_creators=1` is set instance-wide: by `docker/mysql/conf.d/triggers.cnf` locally, and by the `mysql` service `command` in `docker-compose.prod.yml`.
 
 **Why it exists:** the schema uses `BEFORE DELETE` triggers. With binary logging enabled, MySQL refuses trigger creation from non-SUPER users (error 1419) unless this flag is set — and migrations run as the app user, not root.
 

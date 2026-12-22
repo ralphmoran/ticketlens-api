@@ -117,7 +117,7 @@ class AiControllerTest extends TestCase
         $freeUser = User::factory()->create(['tier' => 'free', 'permissions' => 0]);
         $owner    = User::factory()->create(['is_owner' => true]);
 
-        $feature = Feature::create([
+        $feature = Feature::updateOrCreate(['bit_value' => Permission::Summarize->value], [
             'name'      => 'summarize',
             'bit_value' => Permission::Summarize->value,
             'label'     => 'Summarize',

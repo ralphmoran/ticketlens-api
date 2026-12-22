@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use Database\Seeders\FeatureSeeder;
 use Database\Seeders\OwnerRecoverySeeder;
+use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
  * Truncates all non-reference, non-owner data for a clean testing baseline.
  *
  * Keeps: users.is_owner=true, features, tier_features.
+ * Recreates system brief templates with defaults; Owner edits to them are lost.
  * Clears everything else in FK-safe order with checks disabled.
  *
  * Blocked on APP_ENV=production. Requires --force or interactive confirmation.
@@ -90,7 +91,7 @@ class DbResetToOwner extends Command
         }
 
         // Re-seed reference data (idempotent).
-        $this->call(FeatureSeeder::class);
+        $this->call(ReferenceDataSeeder::class);
         $this->call(OwnerRecoverySeeder::class);
 
         $this->info('Done. Owner account and reference data intact.');

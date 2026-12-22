@@ -27,7 +27,7 @@ class TierControllerTest extends TestCase
 
     private function seedFeature(string $name, int $bit): Feature
     {
-        return Feature::create([
+        return Feature::updateOrCreate(['bit_value' => $bit], [
             'name'       => $name,
             'bit_value'  => $bit,
             'label'      => ucfirst($name),

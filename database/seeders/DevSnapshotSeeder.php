@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * Seeds 35 days of triage_snapshots and usage_logs for dev test accounts.
  * Requires DevSeeder to have run first (users + group must exist).
  *
- * Run: php artisan db:seed --class=DevSnapshotSeeder
+ * Run: php artisan db:seed --class=DevSnapshotSeeder (local and testing only)
  * Idempotent — truncates before seeding.
  */
 class DevSnapshotSeeder extends Seeder
@@ -21,6 +21,8 @@ class DevSnapshotSeeder extends Seeder
 
     public function run(): void
     {
+        LocalOnly::assertAllowed();
+
         DB::table('triage_snapshots')->truncate();
         DB::table('usage_logs')->truncate();
 

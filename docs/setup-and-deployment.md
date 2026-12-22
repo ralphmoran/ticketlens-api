@@ -247,7 +247,7 @@ docker compose -f docker-compose.prod.yml run --rm --no-deps \
 unset OWNER_PASSWORD
 ```
 
-In production the seeder refuses the default or an empty email or password.
+Outside `local` and `testing`, this seeder refuses a default or empty email or password. `db:reset-to-owner`, `DevSeeder`, `DevSnapshotSeeder` and `SimulateAccountsSeeder` run only in `local` and `testing`.
 
 ### Deployment checklist (bare metal alternative)
 
@@ -349,7 +349,7 @@ server {
 | `REVERB_APP_ID` / `REVERB_APP_KEY` / `REVERB_APP_SECRET` | yes | — | Reverb credentials. Never alias the secret as `VITE_*` |
 | `REVERB_HOST` / `REVERB_PORT` / `REVERB_SCHEME` | yes | `reverb` / `8080` / `http` | Where PHP reaches Reverb (Docker service name) |
 | `VITE_REVERB_APP_KEY` / `VITE_REVERB_HOST` / `VITE_REVERB_PORT` / `VITE_REVERB_SCHEME` | dev | — | Where the browser reaches Reverb |
-| `OWNER_EMAIL` / `OWNER_PASSWORD` / `OWNER_NAME` | prod | `owner@test.local` / `password` | Platform owner account (`OwnerRecoverySeeder`). Not passed to running containers; see "Platform owner account" |
+| `OWNER_EMAIL` / `OWNER_PASSWORD` / `OWNER_NAME` | outside `local`/`testing` | `owner@test.local` / `password` | Platform owner account (`OwnerRecoverySeeder`). Not passed to running containers; see "Platform owner account" |
 | `LICENSE_SIGNING_KID` / `LICENSE_SIGNING_SECRET_KEY` | prod | — | Ed25519 key for offline entitlement tokens. Unset: no tokens, and `deploy.sh` stops |
 | `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` / `SLACK_SIGNING_SECRET` / `SLACK_REDIRECT_URI` | for Slack | — | Slack integration (`config/services.php`) |
 | `ENTERPRISE_CONTACT_EMAIL` | production | `enterprise@ticketlens.test` | Landing page "Talk to us" address and recipient of `POST /contact/enterprise` (sent synchronously, so SMTP must be configured; failures log `Enterprise contact mail failed` and return 503). Limits: 5/min per IP, 3/hour per email, 200/day global. Run `php artisan landing:build` after changing. Local and staging mail is caught by Mailpit |

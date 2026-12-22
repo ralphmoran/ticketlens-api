@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -78,6 +79,77 @@ class OwnerProtectionTest extends TestCase
         $this->artisan('db:seed', ['--class' => 'OwnerRecoverySeeder'])->assertSuccessful();
 
         $this->assertSame(1, User::where('is_owner', true)->count());
+    }
+
+    public static function unsafeProductionCredentials(): array
+    {
+        return [
+            'default password' => ['boss@example.com', 'password'],
+            'empty password'   => ['boss@example.com', ''],
+            'blank password'   => ['boss@example.com', '   '],
+            'default email'    => ['owner@test.local', 'a-long-secret'],
+            'empty email'      => ['', 'a-long-secret'],
+        ];
+    }
+
+    #[DataProvider('unsafeProductionCredentials')]
+    public function test_production_seeding_refuses_default_or_empty_credentials(string $email, string $password): void
+    {
+        $this->app->detectEnvironment(fn () => 'production');
+        config(['owner.email' => $email, 'owner.password' => $password]);
+
+        try {
+            $this->artisan('db:seed', ['--class' => 'OwnerRecoverySeeder', '--force' => true])->run();
+            $this->fail('seeding went through');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('OWNER_PASSWORD', $e->getMessage());
+        }
+
+        $this->assertDatabaseMissing('users', ['is_owner' => true]);
+    }
+
+    public function test_a_refusal_never_carries_the_password_in_its_trace(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        $this->app->detectEnvironment(fn () => 'production');
+        config(['owner.email' => '', 'owner.password' => 'Zq9-private']);
+
+        try {
+            $this->app->make(\Database\Seeders\OwnerRecoverySeeder::class)->run();
+            $this->fail('seeding went through');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('assertRealCredentials', $e->getTraceAsString());
+            $this->assertStringNotContainsString('Zq9-private', $e->getTraceAsString());
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+    }
+
+    public function test_production_seeding_refuses_whatever_the_config_defaults_are(): void
+    {
+        $defaults = require config_path('owner.php');
+        $this->app->detectEnvironment(fn () => 'production');
+
+        foreach ([['owner.email', $defaults['email']], ['owner.password', $defaults['password']]] as [$key, $default]) {
+            config(['owner.email' => 'boss@example.com', 'owner.password' => 'a-long-secret', $key => $default]);
+
+            try {
+                $this->app->make(\Database\Seeders\OwnerRecoverySeeder::class)->run();
+                $this->fail("$key default was accepted");
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('OWNER_PASSWORD', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_production_seeding_accepts_real_credentials(): void
+    {
+        $this->app->detectEnvironment(fn () => 'production');
+        config(['owner.email' => 'boss@example.com', 'owner.password' => 'a-long-secret']);
+
+        $this->artisan('db:seed', ['--class' => 'OwnerRecoverySeeder', '--force' => true])->run();
+
+        $this->assertDatabaseHas('users', ['is_owner' => true, 'email' => 'boss@example.com']);
     }
 
     // ── Reset command ─────────────────────────────────────────────────────────

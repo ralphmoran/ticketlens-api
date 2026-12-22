@@ -130,4 +130,14 @@ class LicenseTokenSignerTest extends TestCase
         $this->assertNull($this->signer()->tierToken('free', 'abc'));
         $this->assertNull($this->signer()->licenseToken('TL-X', 'free', null));
     }
+
+    public function test_a_kid_the_cli_cannot_read_disables_signing(): void
+    {
+        foreach (['a:b', 'a b', "a\n", "a\xB1"] as $kid) {
+            $this->assertFalse($this->signer($kid)->enabled(), bin2hex($kid));
+            $this->assertNull($this->signer($kid)->tierToken('pro', 'subject'));
+        }
+
+        $this->assertTrue($this->signer('2027a.b_c-d')->enabled());
+    }
 }

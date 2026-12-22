@@ -62,6 +62,17 @@ class DeployConfigTest extends TestCase
         $this->assertMatchesRegularExpression('/healthcheck\.sh "\$\{APP_URL%\/\}\/v1\/health"/', $script);
     }
 
+    public function test_deploy_stops_before_replacing_containers_when_signing_is_off(): void
+    {
+        $script = $this->read('scripts/deploy.sh');
+        $check  = strpos($script, 'run --rm --no-deps app php artisan license:check-signing');
+
+        $this->assertNotFalse($check);
+        $this->assertGreaterThan(strpos($script, 'build --no-cache app'), $check, 'check the new image');
+        $this->assertLessThan(strpos($script, 'up -d --wait'), $check, 'old containers keep serving on failure');
+        $this->assertStringContainsString('set -euo pipefail', $script);
+    }
+
     public function test_mysql_lets_the_app_user_create_triggers(): void
     {
         $this->assertStringContainsString('--log-bin-trust-function-creators=1', $this->service('mysql'));
